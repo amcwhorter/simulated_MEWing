@@ -1,0 +1,11 @@
+/target
+/results
+/.val
+__pycache__/
+*.pyc
+competitors/gerrypy/data/demographics/
+competitors/gerrypy/data/shapefiles/
+competitors/gerrypy/data/optimization_caches/
+competitors/gerrypy/results/
+*.log
+gurobi.log

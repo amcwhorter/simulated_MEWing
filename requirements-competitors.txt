@@ -1,0 +1,10 @@
+# ReCom short bursts and nested ReCom
+gerrychain==0.3.2
+networkx
+numpy
+scipy
+pandas
+geopandas
+shapely
+# SHP, CCC, CSD, upper bounds (needs a Gurobi license)
+gurobipy

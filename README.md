@@ -1,0 +1,203 @@
+# simulated_MEWing
+
+Redistricting optimization with simulated annealing on the marked edge walk
+(MEW). This is the code for *How much do redistricting reforms constrain a
+determined mapmaker?* by McWhorter, Braun, Campos, Lee, Cannon and DeFord.
+
+It does two things:
+
+1. **Rerun the paper's experiments**, all at once or one at a time.
+2. **Optimize your own state** for any objective in the paper.
+
+## Install
+
+You need [Rust](https://rustup.rs) to build the optimizer:
+
+```bash
+git clone https://github.com/amcwhorter/simulated_MEWing
+cd simulated_MEWing
+cargo build --release
+```
+
+The MEW experiments and your own state need nothing else except Python 3.10+ for `repro.py`.
+The comparison methods need Python packages, and some need a
+[Gurobi](https://www.gurobi.com) license:
+
+```bash
+pip install -r requirements-competitors.txt
+```
+
+## Optimize your own state
+
+Put your dual graph in the data folder, then run from the repository root:
+
+```bash
+mkdir data/PA
+cp /path/to/your_graph.json data/PA/
+
+./target/release/mew safe-seats --state PA --k 17 --chains 10
+```
+
+`--k` is the number of seats. The file format, the population, vote and county
+columns, and the target party are detected and printed at the start of the run.
+
+| Command | Objective | Default steps |
+|---|---|---|
+| `safe-seats` | Most safe seats for the target party | 10,000,000 |
+| `county-splits` | Fewest county splits | 10,000,000 |
+| `compactness` | Best Polsby-Popper score | 20,000,000 |
+| `cut-edges` | Fewest cut edges | 20,000,000 |
+| `sequential` | Safe seats, then county splits, then compactness | 10,000,000 per phase |
+| `dcp` | Best plan for the first party in Define-Combine | 10,000,000 |
+| `multimember` | Most safe seats with multimember districts | 10,000,000 |
+
+Every default is the paper's setting, including the energies and the annealing
+schedule, so `--state`, `--k` and `--chains` are all you need. A few examples:
+
+```bash
+# All three objectives, 10 chains
+./target/release/mew sequential --state PA --k 17 --chains 10
+
+# A shorter run with a different compactness score
+./target/release/mew compactness --state PA --k 17 --n_steps 1000000 --objective avg_inv_pp
+
+# Concede the 2 worst districts so the rest can reach the safe threshold
+./target/release/mew safe-seats --state PA --k 17 --party R --n_sacrifice 2
+
+# Choose your own multimember districts
+./target/release/mew multimember --state PA --k 17 --magnitudes 3,3,3,4,4 --targets 2,2,2,3,3
+```
+
+Start with a short run to check speed: time per step depends on the size of the
+graph. Each command has a full list of flags, for example
+`./target/release/mew sequential --help`.
+
+### Flags you are most likely to use
+
+| Flag | Meaning | Default |
+|---|---|---|
+| `--state` | A paper state, or a folder in `data/` | |
+| `--graph` | Path to a JSON file, instead of `--state` | |
+| `--k` | Number of seats | Paper states: known |
+| `--party` | `D`, `R`, or `auto` (the statewide winner) | `auto` |
+| `--chains` | Independent chains to run in parallel | 1 |
+| `--n_steps` | Steps per chain | See above |
+| `--n_sacrifice` | Districts to concede | 0 |
+| `--safe_threshold` | Vote share that makes a seat safe | 0.55 |
+| `--epsilon` | Population tolerance | 0.05 |
+| `--beta_start`, `--beta_end` | Annealing schedule | Paper's value for the objective |
+| `--out` | Output folder | `results` |
+
+Flags work with either underscores or hyphens.
+
+**Conceding districts.** In a state the target party can't sweep, `--n_sacrifice`
+often helps a lot. The paper used 1 in Illinois, 2 in Georgia and 4 in Texas. Try a few values.
+
+### Graph format
+
+Any networkx JSON export works: `nodes` with `adjacency`, or `nodes` with
+`links` or `edges`. Node ids can be integers or strings. Disconnected pieces
+such as islands are bridged automatically.
+
+| Field | Needed for | If it isn't detected |
+|---|---|---|
+| Population | Everything | `--pop_col` |
+| Presidential votes for each party | Partisan objectives | `--dem_col` and `--rep_col` |
+| County | County objectives | `--county_col` |
+| `area` on nodes, `shared_perim` on edges | Compactness | Add them to your graph |
+| `boundary_perim` on nodes | Accurate compactness on the state border | You get a warning |
+
+If a file has several presidential elections, the newest is used and the others are listed, so you can choose a different one.
+
+### Output
+
+Each chain writes to `results/<STATE>/<config>/run_<id>/`:
+
+- `best_assignment.csv`: the best plan found, as `node,district`, where `node`
+  is the position in your JSON `nodes` list
+- `sa_trace.csv`: progress over the run
+
+The last line of the log is a `RESULT` line with safe seats, county splits, cut
+edges and compactness. With `--chains`, a min/mean/max table follows. Add
+`--save-flips` to log every accepted move, which takes a lot of disk space.
+
+To score a saved plan:
+
+```bash
+./target/release/mew score --state PA --k 17 --plan results/PA/.../best_assignment.csv
+```
+
+## Rerun the paper
+
+```bash
+python repro.py --list         # every experiment, with rough sizes
+python repro.py --no-gurobi --smoke   # a few minutes, checks your install
+
+python repro.py --no-gurobi    # all MEW and ReCom experiments
+python repro.py --all          # everything, including Gurobi methods
+python repro.py --mew-only     # MEW only; needs no Python packages
+```
+
+To run one experiment, name it. You can also limit the states:
+
+```bash
+python repro.py safe-seats
+python repro.py sequential dcp --states SC,CO
+```
+
+**These are long runs.** `--all` is roughly 10,000 core-hours, about a week on
+the paper's 96-core machine, and single chains can take days. Use `--jobs` to cap
+the cores. Runs are safe to interrupt: run the same command again and finished
+jobs are skipped. Add `--fresh` to start over.
+
+`repro.py` prints a status report every minute, and a min/mean/max line as each
+experiment finishes. Results go to `results/`:
+
+- `summary.csv`: every reported number, by experiment and state
+- `logs/`: full output of each job
+- `plans/`: saved plans from MEW
+
+| Experiment | Needs | Paper |
+|---|---|---|
+| `safe-seats`, `safe-seats-sweep` | MEW | Table 1, Appendix B |
+| `county-splits`, `cluster-mew` | MEW | Table 1, Appendix A |
+| `compactness`, `cut-edges` | MEW | Table 1, Appendix A |
+| `sequential` | MEW | Table 2, Appendix C |
+| `sequential-forest` | MEW | Phase 2 with the forest energy |
+| `dcp` | MEW | Table 3, Appendix D |
+| `multimember`, `multimember-pipeline` | MEW | Table 4, Figure 5, Appendix E |
+| `recom-calibrate`, `recom-safe-seats` | Python | Table 1, Appendix B |
+| `recom-county-splits`, `recom-compactness`, `recom-cut-edges` | Python | Table 1, Appendix A |
+| `recom-combined` | Python | Appendix C |
+| `recom-dcp` | Python | Table 3, Appendix D |
+| `recom-multimember` | Python | Table 4, Appendix E |
+| `shp`, `ccc-safe-seats`, `ccc-compactness`, `ccc-cut-edges` | Gurobi | Tables 1 and C.2, Appendix A |
+| `csd` | Gurobi | Table 1, Appendix A |
+| `bound-single-member`, `bound-multimember` | Gurobi | Tables 1 and 4 |
+| `mm-shp` | Gurobi | Table 4, Appendix E |
+| `exact-ip` | Gurobi | Section 3.1 |
+
+**Your numbers will differ a little from the paper's.** The runs are not seeded,
+so each one follows a different random path. Expect the same results in
+distribution, not the same plans. Multimember SHP is skipped in California,
+where it never finished.
+
+## Repository layout
+
+```
+src/            the optimizer (Rust)
+repro.py        runs the paper's experiments
+data/           state graphs; add yours here
+competitors/    comparison methods, with their own licenses
+scripts/        upper bounds on safe seats (needs Gurobi)
+```
+
+## License
+
+MIT for this repository's own code. The code in `competitors/` belongs to its
+original authors; see [competitors/README.md](competitors/README.md).
+
+## Citation
+
+McWhorter, Braun, Campos, Lee, Cannon, DeFord. *How much do redistricting
+reforms constrain a determined mapmaker?*
