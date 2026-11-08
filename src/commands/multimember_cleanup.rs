@@ -212,7 +212,7 @@ pub fn run(a: Args) {
             let avg_pp = compactness_score(&district_polsby_popper(&graph, &areas, &boundary_perims, &state.node_to_dist, k), &CompactnessScoreType::AvgPp);
             writeln!(trace_file, "{i},{beta_cur:.4},{metric_cur:.4},{raw},{safe},{avg_pp:.4}").unwrap();
         }
-        if i % progress_every == 0 {
+        if i % progress_every == 0 && crate::cli::progress_due() {
             let local_accept_rate = accepts_since_last as f64 / steps_since_last as f64;
             let steps_per_sec = i as f64 / t_start.elapsed().as_secs_f64();
             let safe = safe_seat_count(&state.node_to_dist);

@@ -1,3 +1,5 @@
+# Added for simulated_MEWing in 2026: loads this repository's dual graphs for CCC.
+# Licensed under the GNU General Public License v3; see LICENSE in this folder.
 import json
 import math
 import networkx as nx
@@ -5,7 +7,7 @@ from networkx.readwrite import json_graph
 
 
 def _sanitize(v):
-    """See competitors/README.md."""
+    """See the Comparison methods section of README.md."""
     if isinstance(v, float) and math.isnan(v):
         return 0.0
     return v

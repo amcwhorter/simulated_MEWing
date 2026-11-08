@@ -1,3 +1,5 @@
+# Modified for simulated_MEWing in 2026: keeps districts above the partisan threshold and handles ambiguous multidistrict sizes.
+# Licensed under the GNU General Public License v3; see LICENSE in this folder.
 import math
 import networkx as nx
 import gurobipy as gp

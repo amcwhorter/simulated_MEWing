@@ -1,3 +1,5 @@
+# Modified for simulated_MEWing in 2026: passes the partisan threshold through and adds a checkpoint.
+# Licensed under the GNU General Public License v3; see LICENSE in this folder.
 import json
 from carve import carving_heuristic
 from complete import recursive_bipartition_heuristic

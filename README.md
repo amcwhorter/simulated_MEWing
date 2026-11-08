@@ -4,6 +4,10 @@ Redistricting optimization with simulated annealing on the marked edge walk
 (MEW). This is the code for *How much do redistricting reforms constrain a
 determined mapmaker?* by McWhorter, Braun, Campos, Lee, Cannon and DeFord.
 
+Atticus McWhorter wrote the original code. Finn Braun adapted it into Rust.
+Claude (Anthropic) was used to modify the Rust version and prepare this
+repository.
+
 It does two things:
 
 1. **Rerun the paper's experiments**, all at once or one at a time.
@@ -63,6 +67,9 @@ schedule, so `--state`, `--k` and `--chains` are all you need. A few examples:
 
 # Concede the 2 worst districts so the rest can reach the safe threshold
 ./target/release/mew safe-seats --state PA --k 17 --party R --n_sacrifice 2
+
+# Name the columns yourself if they aren't detected
+./target/release/mew safe-seats --state NC --k 14 --pop-col pop2020cen --dem-col G20_PR_D --rep-col G20_PR_R
 
 # Choose your own multimember districts
 ./target/release/mew multimember --state PA --k 17 --magnitudes 3,3,3,4,4 --targets 2,2,2,3,3
@@ -132,6 +139,7 @@ To score a saved plan:
 ```bash
 python repro.py --list         # every experiment, with rough sizes
 python repro.py --no-gurobi --smoke   # a few minutes, checks your install
+python repro.py --all --smoke         # the same, including Gurobi methods
 
 python repro.py --no-gurobi    # all MEW and ReCom experiments
 python repro.py --all          # everything, including Gurobi methods
@@ -182,6 +190,33 @@ so each one follows a different random path. Expect the same results in
 distribution, not the same plans. Multimember SHP is skipped in California,
 where it never finished.
 
+## Comparison methods
+
+The code in `competitors/` comes from other research groups and keeps their
+terms. Our MIT license does not cover it.
+
+| Folder | Method | Source | License |
+|---|---|---|---|
+| `gerrypy/` | SHP, IP ReCom, ReCom short bursts, nested ReCom | [D-Brous/gerrypy_daniel](https://github.com/D-Brous/gerrypy_daniel) | none stated |
+| `ccc/` | Carve-Complete-Cleanup, exact Polsby-Popper programs | [AustinLBuchanan/Polsby_Popper_optimization](https://github.com/AustinLBuchanan/Polsby_Popper_optimization) | GPLv3, see `competitors/ccc/LICENSE` |
+| `csd/` | Cluster, Sketch, Detail | [maralshahmizad/Political-Districting-to-Minimize-County-Splits](https://github.com/maralshahmizad/Political-Districting-to-Minimize-County-Splits) | none stated |
+| `mm_shp/` | Multimember SHP | [nikhgarg/gerrymandering_mmd](https://github.com/nikhgarg/gerrymandering_mmd) | none stated |
+
+We changed each one to read this repository's data, to keep only what the
+paper uses, and to print a `RESULT` line for `repro.py`. Beyond that:
+
+- **`gerrypy/`**: a 55% safe-seat objective; the compactness step protects safe
+  seats, not only majorities; precinct centroids in `data/<ST>/centroids.csv`
+  replace shapefiles; multimember ReCom and the nested Define-Combine search
+  are new.
+- **`ccc/`**: a partisan vote-share constraint replaces the majority-minority
+  constraint, plus several crash fixes. Each changed file says so at the top.
+- **`csd/`**: drivers that run the original Cluster, Sketch and Detail code on
+  precinct graphs. `clusterings/` holds Cluster's output, so
+  `mew cluster-detail` runs without Gurobi.
+- **`mm_shp/`**: two fixes to the tree generator, and a driver that picks the
+  plan with the most safe seats in each sampled tree.
+
 ## Repository layout
 
 ```
@@ -195,7 +230,7 @@ scripts/        upper bounds on safe seats (needs Gurobi)
 ## License
 
 MIT for this repository's own code. The code in `competitors/` belongs to its
-original authors; see [competitors/README.md](competitors/README.md).
+original authors; see [Comparison methods](#comparison-methods).
 
 ## Citation
 

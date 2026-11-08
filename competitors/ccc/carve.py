@@ -1,3 +1,5 @@
+# Modified for simulated_MEWing in 2026: adds a partisan vote-share mode, a minimum split count, and recovery when the remaining region is disconnected.
+# Licensed under the GNU General Public License v3; see LICENSE in this folder.
 import networkx as nx
 from district import build_single_district_mip
 from coarsen import subgraph, graph_coarsen_by_county

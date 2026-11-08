@@ -81,7 +81,7 @@ pub fn run(a: Args) {
     let state_name = spec.name.clone();
     let clustering_path = clustering.unwrap_or_else(|| format!("competitors/csd/clusterings/clustering_{state_name}.json"));
     let clustering: Value = serde_json::from_str(&fs::read_to_string(&clustering_path).unwrap_or_else(|e| {
-        panic!("failed to read {clustering_path}: {e} (run the Cluster step first, see competitors/csd/README.md)")
+        panic!("failed to read {clustering_path}: {e} (run `python repro.py csd` first)")
     }))
     .expect("parse clustering json");
 

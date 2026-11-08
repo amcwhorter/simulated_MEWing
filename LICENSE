@@ -22,4 +22,5 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 This license covers the code outside competitors/. Each folder inside
-competitors/ keeps its original authors' terms; see competitors/README.md.
+competitors/ keeps its original authors' terms; see "Comparison methods" in
+README.md.

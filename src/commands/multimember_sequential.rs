@@ -243,7 +243,7 @@ pub fn run(a: Args) {
         if i % record_every == 0 || i == n_iters_phase2 {
             writeln!(trace_file, "2,{i},{beta_cur:.4},{metric_cur:.4},{},{},{}", raw_seats(&state.node_to_dist), safe_seat_count(&state.node_to_dist), total_county_splits(&state.node_to_dist, &counties)).unwrap();
         }
-        if i % progress_every == 0 {
+        if i % progress_every == 0 && crate::cli::progress_due() {
             let steps_per_sec = i as f64 / t_start.elapsed().as_secs_f64();
             println!("[phase2_splits] step {i}/{n_iters_phase2} beta={beta_cur:.2} splits={} safe_seats={} steps/sec={steps_per_sec:.1}", total_county_splits(&state.node_to_dist, &counties), safe_seat_count(&state.node_to_dist));
         }
@@ -299,7 +299,7 @@ pub fn run(a: Args) {
         if i % record_every == 0 || i == n_iters_phase3 {
             writeln!(trace_file, "3,{i},{beta_cur:.4},{metric_cur:.4},{},{},{}", raw_seats(&state.node_to_dist), safe_seat_count(&state.node_to_dist), total_county_splits(&state.node_to_dist, &counties)).unwrap();
         }
-        if i % progress_every == 0 {
+        if i % progress_every == 0 && crate::cli::progress_due() {
             let steps_per_sec = i as f64 / t_start.elapsed().as_secs_f64();
             println!("[phase3_partisan] step {i}/{n_iters_phase3} beta={beta_cur:.2} metric={metric_cur:.4} raw_seats={} safe_seats={} splits={} steps/sec={steps_per_sec:.1}", raw_seats(&state.node_to_dist), safe_seat_count(&state.node_to_dist), total_county_splits(&state.node_to_dist, &counties));
         }

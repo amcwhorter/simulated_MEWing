@@ -1,4 +1,4 @@
-"""See competitors/README.md."""
+"""See the Comparison methods section of README.md."""
 
 import argparse
 import json

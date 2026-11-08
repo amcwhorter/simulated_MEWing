@@ -63,6 +63,7 @@ class Job:
     cores: int = 1
     hours: float = 0.1
     deps: list = field(default_factory=list)
+    runs: int = 1  # independent results this job produces (chains, trials or samples)
 
 
 @dataclass
@@ -201,7 +202,7 @@ def recom_calibrate(args, s):
     jsonl = os.path.abspath(os.path.join(args.out, f"recom_calibrate_{s}.jsonl"))
     return [Job(f"recom-calibrate/{s}", "recom-calibrate", s,
                 py("experiments/burst_calibrate_live.py", s, steps, "--bursts", bursts, "--trials", trials, "--workers", w, "--out", jsonl),
-                cwd=GP, cores=w, hours=1.0)]
+                cwd=GP, cores=w, hours=1.0, runs=trials * len(bursts.split(",")))]
 
 
 def recom_safe(args, s):
@@ -210,7 +211,7 @@ def recom_safe(args, s):
     jsonl = os.path.abspath(os.path.join(args.out, f"recom_safe_{s}.jsonl"))
     return [Job(f"recom-safe-seats/{s}", "recom-safe-seats", s,
                 py("experiments/burst_calibrate_live.py", s, steps, "--bursts", BURST[s], "--trials", runs, "--workers", runs, "--out", jsonl),
-                cwd=GP, cores=runs, hours=2.5)]
+                cwd=GP, cores=runs, hours=2.5, runs=runs)]
 
 
 def recom_splits(args, s):
@@ -249,7 +250,7 @@ def recom_dcp(args, s):
     out = os.path.abspath(os.path.join(args.out, f"recom_dcp_{s}.json"))
     return [Job(f"recom-dcp/{s}", "recom-dcp", s,
                 py("experiments/dcp_psd.py", s, "dcp", PARTY[s], "--threshold", 0.55, "--out", out, *size),
-                cwd=GP, cores=2 if args.smoke else 20, hours=1.0)]
+                cwd=GP, cores=2 if args.smoke else 20, hours=1.0, runs=2 if args.smoke else 20)]
 
 
 def recom_multimember(args, s):
@@ -264,7 +265,7 @@ def recom_multimember(args, s):
 def shp(args, s):
     a = ["--n-roots", 1, "--n-samples", 1, "--threads", 4] if args.smoke else []
     return [Job(f"shp/{s}", "shp", s, py("experiments/run_shp.py", s, "--beta-reopt-steps", SHP_BETA_REOPT[s], *a),
-                cwd=GP, cores=4 if args.smoke else 10, hours=dict(SC=0.5, CO=2, GA=4, IL=20, TX=77, CA=60)[s])]
+                cwd=GP, cores=4 if args.smoke else 10, hours=dict(SC=0.5, CO=2, GA=4, IL=20, TX=77, CA=60)[s], runs=1 if args.smoke else 10)]
 
 
 def ccc(args, group, s, *flags):
@@ -306,7 +307,7 @@ def mm_shp(args, s):
     if s == "CA":
         return []  # never produced a root sample; the paper reports it as not finishing
     return [Job(f"mm-shp/{s}", "mm-shp", s, py("competitors/mm_shp/run_mm_shp.py", s, 1 if args.smoke else 10), cores=10,
-                hours=dict(SC=0.05, CO=0.05, GA=1, IL=2, TX=7).get(s, 1))]
+                hours=dict(SC=0.05, CO=0.05, GA=1, IL=2, TX=7).get(s, 1), runs=1 if args.smoke else 10)]
 
 
 def exact_ip(args, s):
@@ -555,14 +556,17 @@ def main():
                 jobs.insert(0, j)
 
     if args.list:
-        print(f"{'experiment':<26}{'needs':<9}{'jobs':>6}{'core-hours':>12}  paper")
+        print(f"{'experiment':<26}{'needs':<9}{'runs':>6}{'cores':>7}{'core-hours':>12}  paper")
         grand = 0.0
         for e in chosen:
             mine = [j for s in states for j in e.build(args, s)]
             hours = sum(j.hours * j.cores for j in mine)
             grand += hours
-            print(f"{e.name:<26}{e.tier:<9}{len(mine):>6}{hours:>12.0f}  {e.where}")
-        print(f"\nTotal about {grand:.0f} core-hours (rough; times come from a 96-core 3.6GHz machine).")
+            runs = sum(j.runs for j in mine)
+            cores = max((j.cores for j in mine), default=0)
+            print(f"{e.name:<26}{e.tier:<9}{runs:>6}{cores:>7}{hours:>12.0f}  {e.where}")
+        print(f"\nruns: independent results (chains, trials or samples) over all states. cores: per process.")
+        print(f"Total about {grand:.0f} core-hours (rough; times come from a 96-core 3.6GHz machine).")
         return 0
 
     if not os.path.exists(MEW):

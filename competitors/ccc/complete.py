@@ -1,3 +1,5 @@
+# Modified for simulated_MEWing in 2026: handles plans that Carve already finished.
+# Licensed under the GNU General Public License v3; see LICENSE in this folder.
 import math
 import networkx as nx
 from district import build_single_district_mip

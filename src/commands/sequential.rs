@@ -159,7 +159,7 @@ fn run_phase(
         if i % record_every == 0 || i == n_iters {
             writeln!(trace_file, "{phase_name},{i},{beta_cur:.4},{metric_cur:.4},{}", reporters(&state.node_to_dist)).unwrap();
         }
-        if i % progress_every == 0 {
+        if i % progress_every == 0 && crate::cli::progress_due() {
             let steps_per_sec = i as f64 / t_start.elapsed().as_secs_f64();
             println!("  [{phase_name}] step {i}/{n_iters} beta={beta_cur:.2} metric={metric_cur:.4} accept_rate={:.3} steps/sec={steps_per_sec:.1}", accepts as f64 / i as f64);
         }
@@ -501,7 +501,7 @@ pub fn run(a: Args) {
                 if i % record_every == 0 || i == n_iters {
                     writeln!(trace_file, "phase2_splits,{i},{beta_cur:.4},{energy_cur:.4},{}", reporters(&state.node_to_dist)).unwrap();
                 }
-                if i % progress_every == 0 {
+                if i % progress_every == 0 && crate::cli::progress_due() {
                     println!("  [phase2_splits/forest] step {i}/{n_iters} beta={beta_cur:.2} energy={energy_cur:.0} splits={} best_energy={best_energy:.0} accept_rate={:.3} steps/sec={:.1}", splits_count(&state.node_to_dist), accepts as f64 / i as f64, i as f64 / t_start.elapsed().as_secs_f64());
                 }
             }

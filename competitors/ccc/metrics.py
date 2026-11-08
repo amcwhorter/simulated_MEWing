@@ -1,3 +1,5 @@
+# Modified for simulated_MEWing in 2026: adds partisan counts and cut edges.
+# Licensed under the GNU General Public License v3; see LICENSE in this folder.
 import math
 from census_codes import get_census_codes
 

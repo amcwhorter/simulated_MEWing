@@ -4,7 +4,6 @@ use simulated_mewing::commands::*;
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader};
 use std::process::{Command as Proc, Stdio};
-use std::time::{Duration, Instant};
 
 #[derive(Parser)]
 #[command(name = "mew", version, about = "Redistricting optimization with the marked edge walk")]
@@ -62,11 +61,11 @@ fn run_chains(args: &[String], chains: usize, base_id: &str) {
     let mut i = 1;
     while i < args.len() {
         let a = &args[i];
-        if a == "--chains" || a == "--run-id" {
+        if a == "--chains" || a == "--run-id" || a == "--report-every" {
             i += 2;
             continue;
         }
-        if !(a.starts_with("--chains=") || a.starts_with("--run-id=")) {
+        if !(a.starts_with("--chains=") || a.starts_with("--run-id=") || a.starts_with("--report-every=")) {
             rest.push(a.clone());
         }
         i += 1;
@@ -76,21 +75,17 @@ fn run_chains(args: &[String], chains: usize, base_id: &str) {
         let run_id = if base_id == "01" { format!("{c:02}") } else { format!("{base_id}_{c:02}") };
         let mut child = Proc::new(&exe)
             .args(&rest)
-            .args(["--chains", "1", "--run-id", &run_id])
+            .args(["--chains", "1", "--run-id", &run_id, "--report-every", "60"])
             .stdout(Stdio::piped())
             .spawn()
             .expect("spawn chain");
         let stdout = child.stdout.take().unwrap();
         handles.push(std::thread::spawn(move || {
             let mut result = None;
-            let mut last = Instant::now() - Duration::from_secs(60);
             for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                println!("[chain {run_id}] {line}");
                 if line.starts_with("RESULT ") {
-                    println!("[chain {run_id}] {line}");
                     result = Some(line);
-                } else if !line.starts_with("step ") || last.elapsed() > Duration::from_secs(60) {
-                    println!("[chain {run_id}] {line}");
-                    last = Instant::now();
                 }
             }
             let status = child.wait().expect("wait for chain");

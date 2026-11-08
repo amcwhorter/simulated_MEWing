@@ -209,7 +209,7 @@ pub fn run(a: Args) {
             let splits = county_splits(&state.node_to_dist, &counties);
             writeln!(trace_file, "{i},{beta_cur:.4},{metric_cur:.4},{target_safe},{target_maj},{cuts},{splits}").unwrap();
         }
-        if i % progress_every == 0 {
+        if i % progress_every == 0 && crate::cli::progress_due() {
             let avg_tries = tries_since_last as f64 / steps_since_last as f64;
             let local_accept_rate = accepts_since_last as f64 / steps_since_last as f64;
             let steps_per_sec = i as f64 / t_start.elapsed().as_secs_f64();

@@ -48,6 +48,25 @@ pub struct Common {
     /// Log every accepted move to sa_flips.csv (large: gigabytes per run).
     #[arg(long)]
     pub save_flips: bool,
+    /// Seconds between progress lines.
+    #[arg(long, default_value_t = 30.0)]
+    pub report_every: f64,
+}
+
+static REPORT_EVERY_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(30_000);
+static LAST_REPORT: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+
+/// True at most once every --report-every seconds; the first call is true.
+pub fn progress_due() -> bool {
+    let every = std::time::Duration::from_millis(REPORT_EVERY_MS.load(std::sync::atomic::Ordering::Relaxed));
+    let mut last = LAST_REPORT.lock().unwrap();
+    match *last {
+        Some(t) if t.elapsed() < every => false,
+        _ => {
+            *last = Some(std::time::Instant::now());
+            true
+        }
+    }
 }
 
 /// sa_flips.csv if --save-flips was passed, otherwise nowhere.
@@ -116,24 +135,41 @@ fn first_match(cols: &BTreeSet<String>, names: &[&str]) -> Option<String> {
     None
 }
 
-/// `(year, dem, rep)` for columns that look like a presidential election:
-/// PRE20D/PRE20R, PRES16D/PRES16R, G20PREDBID/G20PRERTRU, or the
-/// `G20PRED`/`G20PRER` prefix of either.
+/// `(year, dem, rep)` for columns that look like a presidential election.
+/// Underscores and case are ignored, so all of these match:
+/// PRE20D/PRE20R, PRES16D/PRES16R, G20PREDBID/G20PRERTRU, G20_PR_D/G20_PR_R.
 fn presidential_pairs(cols: &BTreeSet<String>) -> Vec<(u32, String, String)> {
+    let norm = |c: &str| c.to_uppercase().replace('_', "");
+    let year = |s: &str| if s.len() == 2 && s.bytes().all(|b| b.is_ascii_digit()) { s.parse::<u32>().ok() } else { None };
+    let find = |pred: &dyn Fn(&str) -> bool| cols.iter().find(|o| pred(&norm(o))).cloned();
     let mut pairs = Vec::new();
     for c in cols {
-        let u = c.to_uppercase();
-        let year = |s: &str| s.parse::<u32>().ok();
-        if let Some(rest) = u.strip_prefix("PRES").or_else(|| u.strip_prefix("PRE")) {
-            if rest.len() == 3 && rest.ends_with('D') {
-                if let (Some(y), Some(r)) = (year(&rest[..2]), cols.iter().find(|o| o.to_uppercase() == format!("{}R", &u[..u.len() - 1]))) {
-                    pairs.push((y, c.clone(), r.clone()));
+        let n = norm(c);
+        // PRE20D, PRES20D
+        for prefix in ["PRES", "PRE"] {
+            if let Some(rest) = n.strip_prefix(prefix) {
+                if rest.len() == 3 && rest.ends_with('D') {
+                    if let (Some(y), Some(r)) = (year(&rest[..2]), find(&|o| o == format!("{prefix}{}R", &rest[..2]))) {
+                        pairs.push((y, c.clone(), r));
+                    }
                 }
             }
         }
-        if u.len() >= 7 && u.starts_with('G') && &u[3..7] == "PRED" {
-            if let (Some(y), Some(r)) = (year(&u[1..3]), cols.iter().find(|o| o.to_uppercase().starts_with(&format!("{}PRER", &u[..3])))) {
-                pairs.push((y, c.clone(), r.clone()));
+        if n.len() >= 6 && n.starts_with('G') {
+            if let Some(y) = year(&n[1..3]) {
+                let tail = &n[3..];
+                // G20PREDBID / G20PRERTRU
+                if tail.starts_with("PRED") {
+                    if let Some(r) = find(&|o| o.starts_with(&format!("G{}PRER", &n[1..3]))) {
+                        pairs.push((y, c.clone(), r));
+                    }
+                }
+                // G20_PR_D / G20_PR_R
+                if tail == "PRD" {
+                    if let Some(r) = find(&|o| o == format!("G{}PRR", &n[1..3])) {
+                        pairs.push((y, c.clone(), r));
+                    }
+                }
             }
         }
     }
@@ -144,10 +180,10 @@ fn detect_columns(common: &Common, doc: &Value, path: &str) -> ColumnConfig {
     let cols = node_columns(doc);
     let listing = || cols.iter().cloned().collect::<Vec<_>>().join(", ");
     let population_col = common.pop_col.clone().or_else(|| {
-        first_match(&cols, &["TOTPOP", "TOTPOP20", "POP20", "POP100", "population", "TOT_POP", "POP", "P0010001", "TAPERSONS"])
+        first_match(&cols, &["TOTPOP", "TOTPOP20", "TOTPOP2020", "POP20", "pop2020cen", "POP2020", "POP100", "population", "TOT_POP", "POP", "P0010001", "TAPERSONS", "TOTPOP10", "pop2010cen"])
     }).unwrap_or_else(|| panic!("no population column found in {path}. Pass --pop-col. Columns: {}", listing()));
     let county_col = common.county_col.clone().or_else(|| {
-        first_match(&cols, &["COUNTYFP20", "COUNTYFP", "COUNTYFP10", "CNTY18", "FIPS_CODE", "COUNTY", "CNTY", "CNTYFP", "COUNTYFIPS", "county_name", "COUNTYNAME"])
+        first_match(&cols, &["COUNTYFP20", "COUNTYFP", "COUNTYFP10", "CNTY18", "FIPS_CODE", "COUNTY", "CNTY", "CNTYFP", "COUNTYFIPS", "county_fips", "county_nam", "county_name", "COUNTYNAME", "county_id"])
     }).unwrap_or_default();
     let (d_col, r_col) = match (&common.dem_col, &common.rep_col) {
         (Some(d), Some(r)) => (d.clone(), r.clone()),
@@ -202,6 +238,7 @@ fn parse_party(s: &str) -> Option<Party> {
 /// Turns the command line into a concrete state: a paper preset, a folder in
 /// data/, or a file given with --graph. Prints every automatic choice.
 pub fn resolve(common: &Common) -> StateSpec {
+    REPORT_EVERY_MS.store((common.report_every.max(0.0) * 1000.0) as u64, std::sync::atomic::Ordering::Relaxed);
     let name_upper = common.state.as_ref().map(|s| s.to_uppercase());
     let paper = if common.graph.is_none() { name_upper.as_deref().and_then(preset) } else { None };
     let (path, name) = match (&common.graph, &paper, &name_upper) {

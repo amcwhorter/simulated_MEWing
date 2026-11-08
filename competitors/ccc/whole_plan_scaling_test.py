@@ -1,3 +1,5 @@
+# Added for simulated_MEWing in 2026: runs the exact whole-plan programs on precinct graphs.
+# Licensed under the GNU General Public License v3; see LICENSE in this folder.
 """Does the paper's own EXACT whole-plan compactness MIP (mip.py/mip_objective.py/mip_contiguity.py, the machinery county_main.py drives at 'county'/'tract' level only -- see county_main.py's `level_args = ['county','tract']`) actually run at real precinct/VTD resolution?"""
 
 import argparse

@@ -217,7 +217,7 @@ pub fn run(a: Args) {
             let safe = safe_seat_count(&state.node_to_dist);
             writeln!(trace_file, "{i},{beta_cur:.4},{metric_cur:.4},{raw},{safe}").unwrap();
         }
-        if i % progress_every == 0 {
+        if i % progress_every == 0 && crate::cli::progress_due() {
             let raw = raw_seats(&state.node_to_dist);
             let local_accept_rate = accepts_since_last as f64 / steps_since_last as f64;
             let avg_tries = tries_since_last as f64 / steps_since_last as f64;

@@ -9,3 +9,4 @@ competitors/gerrypy/data/optimization_caches/
 competitors/gerrypy/results/
 *.log
 gurobi.log
+.ipynb_checkpoints/

@@ -1,3 +1,5 @@
+# Modified for simulated_MEWing in 2026: adds a partisan vote-share mode and thread limits.
+# Licensed under the GNU General Public License v3; see LICENSE in this folder.
 import gurobipy as gp
 from gurobipy import GRB
 import networkx as nx

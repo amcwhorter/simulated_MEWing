@@ -1,3 +1,5 @@
+# Added for simulated_MEWing in 2026: runs Complete alone to minimize cut edges.
+# Licensed under the GNU General Public License v3; see LICENSE in this folder.
 """
 Runs the Carve-Complete-Cleanup paper's own machinery to find a whole-plan
 cut-edge-minimizing districting, as a direct comparison against the exact

@@ -1,4 +1,6 @@
-"""See competitors/README.md."""
+# Added for simulated_MEWing in 2026: runs Carve-Complete-Cleanup on the paper's states.
+# Licensed under the GNU General Public License v3; see LICENSE in this folder.
+"""See the Comparison methods section of README.md."""
 
 import argparse
 import json

@@ -28,9 +28,32 @@ import numpy as np
 import gurobipy as gp
 from gurobipy import GRB
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "competitors", "ccc"))
-from run_partisan import STATE_CONFIGS          # same data/columns as every other run
-from partisan_data import load_state_graph
+import json
+import math
+
+REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+# path, seats, population column, Democratic votes, Republican votes, target party
+STATES = {
+    "SC": ("data/SC/SC_Processed_Precincts.json", 7, "population", "G24PREDHAR", "G24PRERTRU", "R"),
+    "CO": ("data/CO/co.json", 8, "TOTPOP", "PRE20D", "PRE20R", "D"),
+    "GA": ("data/GA/GA_Processed_Precincts.json", 14, "population", "G20PREDBID", "G20PRERTRU", "R"),
+    "IL": ("data/IL/il.json", 17, "TOTPOP", "PRE20D", "PRE20R", "D"),
+    "TX": ("data/TX/tx.json", 38, "TOTPOP", "PRE20D", "PRE20R", "R"),
+    "CA": ("data/CA/ca.json", 52, "TOTPOP", "PRE20D", "PRE20R", "D"),
+}
+
+
+def load_precincts(state):
+    """Population, target-party votes and two-party votes per precinct.
+    Contiguity plays no part in the bound, so the edges are not needed."""
+    path, k, pop_col, d_col, r_col, party = STATES[state]
+    nodes = json.load(open(os.path.join(REPO, path)))["nodes"]
+    num = lambda v: 0.0 if v is None or (isinstance(v, float) and math.isnan(v)) else float(v)
+    pop = np.array([num(nd.get(pop_col)) for nd in nodes])
+    d = np.array([num(nd.get(d_col)) for nd in nodes])
+    r = np.array([num(nd.get(r_col)) for nd in nodes])
+    return pop, (d if party == "D" else r), d + r
+
 
 SCHEMES = {
     "SC": [3, 4], "CO": [4, 4], "GA": [3, 3, 4, 4],
@@ -71,17 +94,11 @@ def main():
     args = ap.parse_args()
 
     if args.single_member:
-        mags = [1] * STATE_CONFIGS[args.state]["k"]
+        mags = [1] * STATES[args.state][1]
     else:
         mags = [int(x) for x in args.mags.split(",")] if args.mags else SCHEMES[args.state]
-    cfg = dict(STATE_CONFIGS[args.state])
-    cfg["k"] = len(mags)
-    G = load_state_graph(epsilon=args.epsilon, **cfg)
-    nodes = list(G.nodes)
-    pop = np.array([G.nodes[v]["TOTPOP"] for v in nodes], float)
-    tgt = np.array([G.nodes[v]["MVAP"] for v in nodes], float)   # target-party votes
-    tot = np.array([G.nodes[v]["VAP"] for v in nodes], float)    # two-party votes
-    n, K = len(nodes), len(mags)
+    pop, tgt, tot = load_precincts(args.state)
+    n, K = len(pop), len(mags)
     seats_total = sum(mags)
     ideal = pop.sum() / seats_total
     print(f"{args.state}: n={n} districts={K} mags={mags} seats={seats_total} swing={args.swing}")
