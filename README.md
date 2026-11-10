@@ -94,6 +94,8 @@ graph. Each command has a full list of flags, for example
 | `--epsilon` | Population tolerance | 0.05 |
 | `--beta_start`, `--beta_end` | Annealing schedule | Paper's value for the objective |
 | `--out` | Output folder | `results` |
+| `--seed` | Random seed; same seed, same result | Drawn and printed |
+| `--islands` | `ask`, `connect` or `stop`; see below | `ask` |
 
 Flags work with either underscores or hyphens.
 
@@ -113,6 +115,30 @@ such as islands are bridged automatically.
 | County | County objectives | `--county_col` |
 | `area` on nodes, `shared_perim` on edges | Compactness | Add them to your graph |
 | `boundary_perim` on nodes | Accurate compactness on the state border | You get a warning |
+
+### Islands and other disconnected pieces
+
+Every district must be contiguous, so a graph in several pieces (islands, or
+precincts the file failed to link) has to be joined first. How to join them is
+your decision, so MEW asks. It lists each piece with its precinct count,
+population and county, and proposes joining it to the nearest other piece,
+shortest gap first. Islands near each other are joined to each other, so an
+island chain stays a chain rather than each island being tied to the mainland.
+
+```
+The graph is in 3 pieces: the largest has 3212 precincts, and the other 2 pieces have 3 precincts and population 3189 together.
+  1. A piece of 1 precinct(s), population 2504 (precinct 3000, county 59) -> nearest piece of 3212 precinct(s) (precinct 3009, county 59), 3927.0 map units apart
+     Add this bridge? [y]es / [a]ll remaining / [n]o, stop:
+```
+
+A bridge is an edge with zero shared boundary, so compactness scores don't
+change. `--islands connect` accepts the proposed bridges without asking, which
+you need when nothing can answer the questions, such as a batch job. If you want
+different bridges, for example in New York City or Hawaii, add the edges to your
+JSON yourself; MEW then has nothing to ask. Measuring distance needs precinct
+coordinates: `C_X`/`C_Y`, `INTPTLON`/`INTPTLAT`, `x`/`y`, or a `centroids.csv`
+(`node,x,y`) beside the JSON. Distances are in km for longitude/latitude, and in
+the coordinates' own units otherwise.
 
 If a file has several presidential elections, the newest is used and the others are listed, so you can choose a different one.
 
@@ -185,9 +211,13 @@ experiment finishes. Results go to `results/`:
 | `mm-shp` | Gurobi | Table 4, Appendix E |
 | `exact-ip` | Gurobi | Section 3.1 |
 
-**Your numbers will differ a little from the paper's.** The runs are not seeded,
-so each one follows a different random path. Expect the same results in
-distribution, not the same plans. Multimember SHP is skipped in California,
+**Seeds.** `repro.py` seeds every run with 1794, the seed behind the paper's
+tables, so a rerun reproduces them exactly: the same plans, not just similar
+numbers. Each chain combines the seed with its own name, so the ten chains of an
+experiment still differ from each other. `--seed` picks another seed. One
+exception: SHP, CCC, CSD and multimember SHP give Gurobi time limits to some
+solves, and a solve that hits its limit depends on the speed of the machine.
+Their results can differ slightly on other hardware. Multimember SHP is skipped in California,
 where it never finished.
 
 ## Comparison methods

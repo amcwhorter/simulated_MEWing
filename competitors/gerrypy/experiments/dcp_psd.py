@@ -21,6 +21,7 @@ from functools import partial
 import networkx as nx
 from gerrychain import Partition, proposals, updaters, constraints, tree
 from gerrychain.optimization import SingleMetricOptimizer
+from experiments.seeding import seed_everything
 from experiments.run_all_burst_parallel import load_gc_graph, EXPERIMENTS, POPCOL
 
 TOL = 0.01
@@ -127,13 +128,14 @@ def main():
     p.add_argument("--burst-len", type=int, default=None); p.add_argument("--workers", type=int, default=None)
     p.add_argument("--max-tries", type=int, default=100); p.add_argument("--out", required=True)
     p.add_argument("--threshold", type=float, default=0.5)
+    p.add_argument("--seed", type=int, default=None, help="random seed (default: unseeded)")
     a = p.parse_args()
     global THR
     THR = a.threshold
     sets = a.sets or (10 if a.mode == "urp" else 20)
     nb = a.bursts or (2000 if a.mode == "urp" else 100)
     bl = a.burst_len or (10 if a.mode == "urp" else 20)
-    tasks = [(a.state, a.mode, a.party, 1000 + i, nb, bl, a.max_tries, a.threshold) for i in range(sets)]
+    tasks = [(a.state, a.mode, a.party, (1000 + i if a.seed is None else seed_everything(a.seed, f"{a.state}-{a.mode}-{a.party}-{i}")), nb, bl, a.max_tries, a.threshold) for i in range(sets)]
     print(f"[{a.state} {a.mode} {a.party}] {sets} sets x {nb} bursts x {bl} maps, TOL={TOL}, threshold={a.threshold}", flush=True)
     t0 = time.time()
     with Pool(a.workers or min(sets, 20)) as pool:

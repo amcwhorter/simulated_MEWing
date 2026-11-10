@@ -11,11 +11,14 @@ warnings.filterwarnings("ignore")
 sys.path.append(".")
 os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from experiments.seeding import seed_everything
 from experiments.run_all_burst_parallel import load_gc_graph, run_one_burst, EXPERIMENTS
 
 
-def _run_one(state, burst_size, trial, n_steps):
+def _run_one(state, burst_size, trial, n_steps, seed=None):
     exp = next(e for e in EXPERIMENTS if e["state"] == state)
+    if seed is not None:
+        seed_everything(seed, f"{state}-{burst_size}-{trial}")
     graph = load_gc_graph(state)
     tag = f"[{state} burst={burst_size} trial={trial}]"
     trace = []
@@ -48,6 +51,7 @@ def main():
     parser.add_argument("--trials", type=int, default=3)
     parser.add_argument("--workers", type=int, default=15)
     parser.add_argument("--out", default=None)
+    parser.add_argument("--seed", type=int, default=None, help="random seed (default: unseeded)")
     args = parser.parse_args()
 
     burst_sizes = [int(x) for x in args.bursts.split(",")]
@@ -63,7 +67,7 @@ def main():
     t_start = time.time()
     n_done = 0
     with concurrent.futures.ProcessPoolExecutor(max_workers=args.workers) as ex:
-        futures = {ex.submit(_run_one, *job, args.n_steps): job for job in jobs}
+        futures = {ex.submit(_run_one, *job, args.n_steps, args.seed): job for job in jobs}
         for fut in concurrent.futures.as_completed(futures):
             row = fut.result()
             n_done += 1

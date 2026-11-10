@@ -47,7 +47,7 @@ pub fn run(a: Args) {
     let populations: Vec<f64> = node_data.iter().map(|d| d.population).collect();
     let counties: Vec<i64> = node_data.iter().map(|d| d.county).collect();
     let n_counties = {
-        use std::collections::HashSet;
+        use crate::det::HashSet;
         counties.iter().collect::<HashSet<_>>().len()
     };
 
@@ -65,7 +65,7 @@ pub fn run(a: Args) {
         "Shahmizad & Buchanan Proposition 1 lower bound on total county splits: {lower_bound}"
     );
 
-    let mut rng = rand::rng();
+    let mut rng = crate::cli::make_rng(&common, "");
 
     println!("Building initial population-balanced partition (recursive tree part)...");
     let initial_ntd = recursive_tree_part(&graph, &populations, k, epsilon, &mut rng);
@@ -86,7 +86,7 @@ pub fn run(a: Args) {
 
     let within = |u: usize, v: usize| -> bool { counties[u] == counties[v] };
     let forest_energy = |state: &MewState| -> f64 {
-        let marked: std::collections::HashSet<(usize, usize)> =
+        let marked: crate::det::HashSet<(usize, usize)> =
             state.marked_edges.iter().map(|&(a, b)| (a.min(b), a.max(b))).collect();
         let mut e = 0.0;
         for u in 0..state.tree_adj.len() {

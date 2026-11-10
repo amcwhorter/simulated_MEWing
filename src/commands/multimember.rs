@@ -78,7 +78,7 @@ pub fn run(a: Args) {
     let pop_targets: Vec<f64> = magnitudes.iter().map(|&m| pop_per_seat * m as f64).collect();
     let epsilon = spec.epsilon;
 
-    let mut rng = rand::rng();
+    let mut rng = crate::cli::make_rng(&common, "");
 
     println!("Building initial population-balanced partition (recursive tree part, per-magnitude targets)...");
     let initial_ntd = recursive_tree_part_multimember(&graph, &populations, &magnitudes, epsilon, &mut rng);

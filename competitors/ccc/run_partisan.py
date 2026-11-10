@@ -99,7 +99,11 @@ def main():
                              "just threads None through instead of 'partisan', no other code changes "
                              "needed. --safe-threshold/--mvap-upper/--mvap-excess-penalty are ignored "
                              "when this is set.")
+    parser.add_argument("--seed", type=int, default=None)
     args = parser.parse_args()
+    if args.seed is not None:
+        from seeding import seed_everything
+        seed_everything(args.seed, args.state)
 
     cfg = dict(STATE_CONFIGS[args.state])
     print(f"Loading {args.state} graph from {cfg['json_path']} ...")

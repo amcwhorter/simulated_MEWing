@@ -1,7 +1,7 @@
 //! Scores a saved `node,district` plan.
 use crate::cli::{Common, load_state, print_result, resolve};
 use clap::Args as ClapArgs;
-use std::collections::HashMap;
+use crate::det::HashMap;
 
 #[derive(ClapArgs, Debug)]
 pub struct Args {
@@ -19,7 +19,7 @@ pub fn run(a: Args) {
     let spec = resolve(&a.common);
     let (graph, node_data) = load_state(&spec);
     let content = std::fs::read_to_string(&a.plan).expect("failed to read plan");
-    let mut by_node: HashMap<usize, usize> = HashMap::new();
+    let mut by_node: HashMap<usize, usize> = HashMap::default();
     for line in content.lines().skip(1).filter(|l| !l.trim().is_empty()) {
         let (node, dist) = line.trim().split_once(',').expect("bad plan line");
         by_node.insert(node.parse().expect("bad node"), dist.parse().expect("bad district"));

@@ -2,7 +2,7 @@ use crate::graph::Graph;
 use rand::Rng;
 use rand::RngExt;
 use rand::seq::IndexedRandom;
-use std::collections::{HashMap, HashSet};
+use crate::det::{HashMap, HashSet};
 
 pub fn canon(u: usize, v: usize) -> (usize, usize) {
     if u < v { (u, v) } else { (v, u) }
@@ -18,7 +18,7 @@ pub struct EdgeSet {
 
 impl EdgeSet {
     pub fn new() -> Self {
-        EdgeSet { items: Vec::new(), index: HashMap::new() }
+        EdgeSet { items: Vec::new(), index: HashMap::default() }
     }
 
     pub fn insert(&mut self, e: (usize, usize)) {
@@ -63,8 +63,8 @@ pub fn random_spanning_tree_wilson(
     let in_set: HashSet<usize> = nodes.iter().copied().collect();
     assert!(!nodes.is_empty());
 
-    let mut in_tree: HashSet<usize> = HashSet::new();
-    let mut tree_edges: HashSet<(usize, usize)> = HashSet::new();
+    let mut in_tree: HashSet<usize> = HashSet::default();
+    let mut tree_edges: HashSet<(usize, usize)> = HashSet::default();
 
     let root = nodes[0];
     in_tree.insert(root);
@@ -75,7 +75,7 @@ pub fn random_spanning_tree_wilson(
         }
         // loop-erased random walk from `start` until hitting the tree
         let mut path: Vec<usize> = vec![start];
-        let mut pos: HashMap<usize, usize> = HashMap::new();
+        let mut pos: HashMap<usize, usize> = HashMap::default();
         pos.insert(start, 0);
         let mut current = start;
         while !in_tree.contains(&current) {
@@ -129,8 +129,8 @@ pub fn random_spanning_tree_wilson_weighted(
     let in_set: HashSet<usize> = nodes.iter().copied().collect();
     assert!(!nodes.is_empty());
 
-    let mut in_tree: HashSet<usize> = HashSet::new();
-    let mut tree_edges: HashSet<(usize, usize)> = HashSet::new();
+    let mut in_tree: HashSet<usize> = HashSet::default();
+    let mut tree_edges: HashSet<(usize, usize)> = HashSet::default();
 
     let root = nodes[0];
     in_tree.insert(root);
@@ -140,7 +140,7 @@ pub fn random_spanning_tree_wilson_weighted(
             continue;
         }
         let mut path: Vec<usize> = vec![start];
-        let mut pos: HashMap<usize, usize> = HashMap::new();
+        let mut pos: HashMap<usize, usize> = HashMap::default();
         pos.insert(start, 0);
         let mut current = start;
         while !in_tree.contains(&current) {
@@ -238,7 +238,7 @@ pub fn recursive_tree_part(
     // it split fast (no repeated restarts, unlike the old sequential-peel
     // bug) but individual CA districts ended up up to 15% off target
     // because epsilon=0.05 was applied independently at all ~6 levels.
-    let levels = (k as f64).log2().ceil().max(1.0);
+    let levels = libm::ceil(libm::log2(k as f64)).max(1.0);
     let split_epsilon = epsilon / levels;
 
     for restart in 0..MAX_RESTARTS {
@@ -307,9 +307,9 @@ fn bisect(
         // balanced against target_left (equivalently, its complement
         // against target_right).
         let root = nodes[0];
-        let mut parent = HashMap::new();
+        let mut parent = HashMap::default();
         let mut order = Vec::with_capacity(nodes.len());
-        let mut visited = HashSet::new();
+        let mut visited = HashSet::default();
         let mut stack = vec![root];
         visited.insert(root);
         while let Some(v) = stack.pop() {
@@ -322,7 +322,7 @@ fn bisect(
                 }
             }
         }
-        let mut subtree_pop: HashMap<usize, f64> = HashMap::new();
+        let mut subtree_pop: HashMap<usize, f64> = HashMap::default();
         for &v in nodes {
             subtree_pop.insert(v, populations[v]);
         }
@@ -356,7 +356,7 @@ fn bisect(
         // cut_child, excluding the edge back to its parent (redundant with
         // the visited-set check, since a node's parent is always visited
         // before it in this walk, but kept explicit for clarity).
-        let mut left_nodes = HashSet::new();
+        let mut left_nodes = HashSet::default();
         left_nodes.insert(cut_child);
         let mut piece_stack = vec![cut_child];
         while let Some(v) = piece_stack.pop() {
@@ -390,7 +390,7 @@ pub fn recursive_tree_part_multimember(
     let total_pop: f64 = populations.iter().sum();
     let total_seats: usize = magnitudes.iter().sum();
 
-    let levels = (magnitudes.len() as f64).log2().ceil().max(1.0);
+    let levels = libm::ceil(libm::log2(magnitudes.len() as f64)).max(1.0);
     let split_epsilon = epsilon / levels;
 
     for restart in 0..MAX_RESTARTS {
@@ -459,9 +459,9 @@ fn bisect_multimember(
         let in_set: HashSet<usize> = nodes.iter().copied().collect();
 
         let root = nodes[0];
-        let mut parent = HashMap::new();
+        let mut parent = HashMap::default();
         let mut order = Vec::with_capacity(nodes.len());
-        let mut visited = HashSet::new();
+        let mut visited = HashSet::default();
         let mut stack = vec![root];
         visited.insert(root);
         while let Some(v) = stack.pop() {
@@ -474,7 +474,7 @@ fn bisect_multimember(
                 }
             }
         }
-        let mut subtree_pop: HashMap<usize, f64> = HashMap::new();
+        let mut subtree_pop: HashMap<usize, f64> = HashMap::default();
         for &v in nodes {
             subtree_pop.insert(v, populations[v]);
         }
@@ -504,7 +504,7 @@ fn bisect_multimember(
             continue;
         };
 
-        let mut left_nodes = HashSet::new();
+        let mut left_nodes = HashSet::default();
         left_nodes.insert(cut_child);
         let mut piece_stack = vec![cut_child];
         while let Some(v) = piece_stack.pop() {
@@ -538,7 +538,7 @@ pub fn build_state_from_assignment(
     k: usize,
     rng: &mut impl Rng,
 ) -> (Vec<HashSet<usize>>, Vec<(usize, usize)>) {
-    let mut tree_edges: HashSet<(usize, usize)> = HashSet::new();
+    let mut tree_edges: HashSet<(usize, usize)> = HashSet::default();
 
     let mut district_nodes: Vec<Vec<usize>> = vec![Vec::new(); k];
     for (v, &d) in node_to_dist.iter().enumerate() {
@@ -550,7 +550,7 @@ pub fn build_state_from_assignment(
     }
 
     // boundary edges grouped by district pair
-    let mut boundary: HashMap<(usize, usize), Vec<(usize, usize)>> = HashMap::new();
+    let mut boundary: HashMap<(usize, usize), Vec<(usize, usize)>> = HashMap::default();
     for &(u, v) in &graph.edges {
         let (du, dv) = (node_to_dist[u], node_to_dist[v]);
         if du != dv {
@@ -569,7 +569,7 @@ pub fn build_state_from_assignment(
         n: k,
         adj: quotient_adj,
         edges: boundary.keys().copied().collect(),
-        edge_perim: HashMap::new(),
+        edge_perim: HashMap::default(),
     };
     let quotient_tree = random_spanning_tree_wilson(&quotient_graph, &quotient_nodes, rng);
 
@@ -608,7 +608,7 @@ pub fn build_state_from_assignment_weighted(
     weight: &dyn Fn(usize, usize) -> f64,
     rng: &mut impl Rng,
 ) -> (Vec<HashSet<usize>>, Vec<(usize, usize)>) {
-    let mut tree_edges: HashSet<(usize, usize)> = HashSet::new();
+    let mut tree_edges: HashSet<(usize, usize)> = HashSet::default();
 
     let mut district_nodes: Vec<Vec<usize>> = vec![Vec::new(); k];
     for (v, &d) in node_to_dist.iter().enumerate() {
@@ -619,7 +619,7 @@ pub fn build_state_from_assignment_weighted(
         tree_edges.extend(sub_tree);
     }
 
-    let mut boundary: HashMap<(usize, usize), Vec<(usize, usize)>> = HashMap::new();
+    let mut boundary: HashMap<(usize, usize), Vec<(usize, usize)>> = HashMap::default();
     for &(u, v) in &graph.edges {
         let (du, dv) = (node_to_dist[u], node_to_dist[v]);
         if du != dv {
@@ -637,7 +637,7 @@ pub fn build_state_from_assignment_weighted(
         n: k,
         adj: quotient_adj,
         edges: boundary.keys().copied().collect(),
-        edge_perim: HashMap::new(),
+        edge_perim: HashMap::default(),
     };
     // Quotient-graph "nodes" are district ids, not precincts -- no county
     // comparison applies, so this draw is uniform (weight always 1.0).

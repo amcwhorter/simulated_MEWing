@@ -1,5 +1,5 @@
 use serde_json::Value;
-use std::collections::HashMap;
+use crate::det::HashMap;
 use std::fs;
 
 /// Per-node data needed by the energies.
@@ -51,67 +51,134 @@ fn canon(u: usize, v: usize) -> (usize, usize) {
     if u < v { (u, v) } else { (v, u) }
 }
 
-/// Connects any disconnected components to the graph's largest component
-/// with a zero-`shared_perim` bridge edge. These are real, physically
-/// disconnected precincts (offshore islands, harbor slivers), not a data
-/// error -- contributing 0 extra perimeter is the correct modeling choice,
-/// since each precinct's own `boundary_perim` already counts its full
-/// real-world coastline as "outer border". Bridges to a same-county node in
-/// the largest component when one exists (administratively the natural
-/// neighbor for an island precinct), falling back to the largest
-/// component's first node otherwise.
-///
-/// Required because `recursive_tree_part`/Wilson's-algorithm spanning trees
-/// assume full connectivity, and silently *hang* (not panic, not error) on
-/// a genuinely disconnected node set -- a loop-erased random walk confined
-/// to its own small component can never reach the tree root in a different
-/// component, so it spins forever with no progress and no crash. Found via
-/// CA's `ca.json` (9 disconnected components, 11 nodes total out of 20799 --
-/// Catalina Island and similar), which hung every `compactness` process for
-/// ~19 hours with zero output before this was diagnosed.
-fn fixup_discontiguities(graph: &mut Graph, node_data: &[NodeData]) {
-    let n = graph.n;
-    let mut visited = vec![false; n];
-    let mut components: Vec<Vec<usize>> = Vec::new();
-    for start in 0..n {
-        if visited[start] {
+/// Connected components, largest first.
+pub fn components(graph: &Graph) -> Vec<Vec<usize>> {
+    let mut seen = vec![false; graph.n];
+    let mut comps: Vec<Vec<usize>> = Vec::new();
+    for start in 0..graph.n {
+        if seen[start] {
             continue;
         }
         let mut comp = Vec::new();
         let mut stack = vec![start];
-        visited[start] = true;
+        seen[start] = true;
         while let Some(v) = stack.pop() {
             comp.push(v);
             for &w in &graph.adj[v] {
-                if !visited[w] {
-                    visited[w] = true;
+                if !seen[w] {
+                    seen[w] = true;
                     stack.push(w);
                 }
             }
         }
-        components.push(comp);
+        comps.push(comp);
     }
-    if components.len() <= 1 {
-        return;
-    }
-    components.sort_by_key(|c| std::cmp::Reverse(c.len()));
-    let main = components[0].clone();
-    eprintln!(
-        "fixup_discontiguities: {} disconnected component(s) found beyond the main one ({} nodes) -- bridging with zero-perim edges",
-        components.len() - 1,
-        main.len()
-    );
-    for comp in &components[1..] {
-        let v = comp[0];
-        let county = node_data[v].county;
-        let target = main.iter().find(|&&u| node_data[u].county == county).copied().unwrap_or(main[0]);
-        let key = canon(v, target);
+    comps.sort_by_key(|c| std::cmp::Reverse(c.len()));
+    comps
+}
+
+/// Adds an edge with zero shared perimeter, so it does not change any
+/// district's Polsby-Popper score: each precinct's `boundary_perim` already
+/// counts its own coastline.
+pub fn add_bridge(graph: &mut Graph, u: usize, v: usize) {
+    let key = canon(u, v);
+    if !graph.adj[key.0].contains(&key.1) {
         graph.adj[key.0].push(key.1);
         graph.adj[key.1].push(key.0);
         graph.edges.push(key);
-        graph.edge_perim.entry(key).or_insert(0.0);
-        eprintln!("  bridged node {v} (county {county}, component size {}) -> node {target}", comp.len());
     }
+    graph.edge_perim.entry(key).or_insert(0.0);
+}
+
+/// The rule used for the paper's California runs: join each piece to a
+/// precinct of the same county in the largest piece, or to the largest
+/// piece's first precinct if none shares its county.
+pub fn bridge_same_county(graph: &mut Graph, node_data: &[NodeData]) -> Vec<(usize, usize)> {
+    let comps = components(graph);
+    let mut bridges = Vec::new();
+    if comps.len() <= 1 {
+        return bridges;
+    }
+    let main = comps[0].clone();
+    for comp in &comps[1..] {
+        let v = comp[0];
+        let county = node_data[v].county;
+        let target = main.iter().find(|&&u| node_data[u].county == county).copied().unwrap_or(main[0]);
+        add_bridge(graph, v, target);
+        bridges.push((v, target));
+    }
+    bridges
+}
+
+/// One planned bridge: precinct `from` (in a smaller piece) to precinct `to`.
+pub struct Bridge {
+    pub from: usize,
+    pub to: usize,
+    pub distance: f64,
+    /// Precincts and population of the piece being attached, at that moment.
+    pub piece_size: usize,
+    pub piece_pop: f64,
+    /// Size of the piece it is attached to, at that moment.
+    pub target_size: usize,
+}
+
+/// Joins the pieces one bridge at a time, always adding the shortest
+/// remaining bridge between two different pieces (Kruskal's algorithm on the
+/// pieces). An island next to another island is joined to it, not to the
+/// mainland, so island chains stay chains.
+pub fn plan_bridges(comps: &[Vec<usize>], coords: &[(f64, f64)], geographic: bool, pops: &[f64]) -> Vec<Bridge> {
+    let dist = |a: usize, b: usize| -> f64 {
+        let ((x1, y1), (x2, y2)) = (coords[a], coords[b]);
+        if geographic {
+            let (p1, p2) = (y1.to_radians(), y2.to_radians());
+            let h = libm::pow(libm::sin((p2 - p1) / 2.0), 2.0)
+                + libm::cos(p1) * libm::cos(p2) * libm::pow(libm::sin((x2 - x1).to_radians() / 2.0), 2.0);
+            2.0 * 6371.0 * libm::asin(libm::sqrt(h))
+        } else {
+            libm::sqrt((x1 - x2) * (x1 - x2) + (y1 - y2) * (y1 - y2))
+        }
+    };
+    let mut candidates = Vec::new();
+    for i in 0..comps.len() {
+        for j in (i + 1)..comps.len() {
+            let mut best = (f64::INFINITY, 0, 0);
+            for &a in &comps[j] {
+                for &b in &comps[i] {
+                    let d = dist(a, b);
+                    if d < best.0 {
+                        best = (d, a, b);
+                    }
+                }
+            }
+            candidates.push((best.0, i, j, best.1, best.2));
+        }
+    }
+    candidates.sort_by(|x, y| x.partial_cmp(y).unwrap());
+    let mut parent: Vec<usize> = (0..comps.len()).collect();
+    let mut size: Vec<usize> = comps.iter().map(|c| c.len()).collect();
+    let mut pop: Vec<f64> = comps.iter().map(|c| c.iter().map(|&v| pops[v]).sum()).collect();
+    fn find(p: &mut Vec<usize>, x: usize) -> usize {
+        let mut r = x;
+        while p[r] != r {
+            r = p[r];
+        }
+        p[x] = r;
+        r
+    }
+    let mut bridges = Vec::new();
+    for (d, i, j, a, b) in candidates {
+        let (ri, rj) = (find(&mut parent, i), find(&mut parent, j));
+        if ri == rj {
+            continue;
+        }
+        // Attach the smaller piece to the larger one.
+        let (small, big, from, to) = if size[rj] <= size[ri] { (rj, ri, a, b) } else { (ri, rj, b, a) };
+        bridges.push(Bridge { from, to, distance: d, piece_size: size[small], piece_pop: pop[small], target_size: size[big] });
+        parent[small] = big;
+        size[big] += size[small];
+        pop[big] += pop[small];
+    }
+    bridges
 }
 
 /// Reads a dual-graph JSON file, tolerating the bare `NaN` tokens Python's
@@ -161,19 +228,71 @@ pub fn detect_format(doc: &Value) -> &'static str {
 }
 
 /// Loads any supported dual graph, then bridges disconnected components.
-pub fn load_graph(path: &str, config: &ColumnConfig) -> (Graph, Vec<NodeData>) {
+/// What the loader knows besides the graph itself.
+pub struct NodeInfo {
+    /// Each node's id in the JSON file.
+    pub ids: Vec<String>,
+    /// Node coordinates, if the file (or a centroids.csv beside it) has them.
+    pub coords: Option<Vec<(f64, f64)>>,
+    /// True when the coordinates are longitude/latitude.
+    pub geographic: bool,
+}
+
+const COORD_COLUMNS: [(&str, &str); 9] = [
+    ("C_X", "C_Y"), ("INTPTLON20", "INTPTLAT20"), ("INTPTLON", "INTPTLAT"), ("INTPTLON10", "INTPTLAT10"),
+    ("centroid_x", "centroid_y"), ("lon", "lat"), ("longitude", "latitude"), ("x", "y"), ("X", "Y"),
+];
+
+fn node_coords(nodes: &[Value], path: &str) -> (Option<Vec<(f64, f64)>>, bool) {
+    for (cx, cy) in COORD_COLUMNS {
+        let xy: Option<Vec<(f64, f64)>> = nodes
+            .iter()
+            .map(|n| Some((get_opt(n, cx)?, get_opt(n, cy)?)))
+            .collect();
+        if let Some(xy) = xy {
+            let geo = xy.iter().all(|&(x, y)| x.abs() <= 180.0 && y.abs() <= 90.0);
+            return (Some(xy), geo);
+        }
+    }
+    let csv = std::path::Path::new(path).with_file_name("centroids.csv");
+    if let Ok(text) = fs::read_to_string(&csv) {
+        let mut xy = vec![(f64::NAN, f64::NAN); nodes.len()];
+        for line in text.lines().skip(1) {
+            let f: Vec<&str> = line.split(',').collect();
+            if let (Some(i), Some(x), Some(y)) = (f.first().and_then(|s| s.parse::<usize>().ok()), f.get(1).and_then(|s| s.parse().ok()), f.get(2).and_then(|s| s.parse().ok())) {
+                if i < xy.len() {
+                    xy[i] = (x, y);
+                }
+            }
+        }
+        if xy.iter().all(|p| p.0.is_finite()) {
+            let geo = xy.iter().all(|&(x, y)| x.abs() <= 180.0 && y.abs() <= 90.0);
+            return (Some(xy), geo);
+        }
+    }
+    (None, false)
+}
+
+fn get_opt(node: &Value, col: &str) -> Option<f64> {
+    let v = node.get(col)?;
+    v.as_f64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok())).filter(|x: &f64| x.is_finite())
+}
+
+/// Loads any supported dual graph. Disconnected pieces are left as they are;
+/// see `cli::load_state` for how they get joined.
+pub fn load_graph(path: &str, config: &ColumnConfig) -> (Graph, Vec<NodeData>, NodeInfo) {
     let doc = read_json_file(path);
     let nodes = doc["nodes"].as_array().unwrap_or_else(|| panic!("{path} has no `nodes` array"));
     let n = nodes.len();
 
-    let mut index: HashMap<String, usize> = HashMap::with_capacity(n);
+    let mut index: HashMap<String, usize> = HashMap::with_capacity_and_hasher(n, Default::default());
     for (i, node) in nodes.iter().enumerate() {
         let key = node.get("id").map(id_key).unwrap_or_else(|| i.to_string());
         let prev = index.insert(key.clone(), i);
         assert!(prev.is_none(), "duplicate node id {key:?} at position {i} in {path}");
     }
 
-    let mut names = HashMap::new();
+    let mut names = HashMap::default();
     let node_data: Vec<NodeData> = nodes
         .iter()
         .map(|node| NodeData {
@@ -187,8 +306,8 @@ pub fn load_graph(path: &str, config: &ColumnConfig) -> (Graph, Vec<NodeData>) {
         .collect();
 
     let mut adj = vec![Vec::new(); n];
-    let mut edge_set = std::collections::HashSet::new();
-    let mut edge_perim = HashMap::new();
+    let mut edge_set = crate::det::HashSet::default();
+    let mut edge_perim = HashMap::default();
     let lookup = |v: &Value| -> usize {
         let key = id_key(v);
         *index.get(&key).unwrap_or_else(|| panic!("unknown node id {key:?} in {path}"))
@@ -227,8 +346,9 @@ pub fn load_graph(path: &str, config: &ColumnConfig) -> (Graph, Vec<NodeData>) {
             add(u, v, link.get("shared_perim").and_then(|x| x.as_f64()));
         }
     }
-    let edges: Vec<(usize, usize)> = edge_set.into_iter().collect();
-    let mut graph = Graph { n, adj, edges, edge_perim };
-    fixup_discontiguities(&mut graph, &node_data);
-    (graph, node_data)
+    let mut edges: Vec<(usize, usize)> = edge_set.into_iter().collect();
+    edges.sort_unstable();
+    let ids: Vec<String> = nodes.iter().enumerate().map(|(i, nd)| nd.get("id").map(id_key).unwrap_or_else(|| i.to_string())).collect();
+    let (coords, geographic) = node_coords(nodes, path);
+    (Graph { n, adj, edges, edge_perim }, node_data, NodeInfo { ids, coords, geographic })
 }

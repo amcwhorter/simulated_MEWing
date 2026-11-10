@@ -14,6 +14,7 @@ from gerrychain.optimization import SingleMetricOptimizer
 from functools import partial
 from gerrychain import tree
 
+from experiments.seeding import seed_everything
 from experiments.run_all_burst_parallel import load_gc_graph, count_seats, EXPERIMENTS, POPCOL, SAFE_THRESHOLD
 
 
@@ -31,7 +32,10 @@ def main():
     parser.add_argument("--run-id", default="01")
     parser.add_argument("--region-surcharge", type=float, default=0.0,
                         help="region-aware ReCom: +S on spanning-tree edges crossing counties (0 = plain ReCom)")
+    parser.add_argument("--seed", type=int, default=None, help="random seed (default: unseeded)")
     args = parser.parse_args()
+    if args.seed is not None:
+        seed_everything(args.seed, f"{args.state}-{args.run_id}")
 
     exp = next(e for e in EXPERIMENTS if e["state"] == args.state)
     county_field = exp.get("county_field")

@@ -16,6 +16,7 @@ sys.path.append(".")
 from functools import partial
 from gerrychain import Partition, proposals, updaters, constraints, tree
 from gerrychain.optimization import SingleMetricOptimizer
+from experiments.seeding import seed_everything
 from experiments.run_all_burst_parallel import load_gc_graph, EXPERIMENTS, POPCOL
 
 
@@ -30,7 +31,10 @@ def main():
     p.add_argument("--region-surcharge", type=float, default=0.0)
     p.add_argument("--run-id", default="01")
     p.add_argument("--out", default=None)
+    p.add_argument("--seed", type=int, default=None, help="random seed (default: unseeded)")
     a = p.parse_args()
+    if a.seed is not None:
+        seed_everything(a.seed, f"{a.state}-{a.run_id}")
     exp = next(e for e in EXPERIMENTS if e["state"] == a.state)
     county_field = exp["county_field"]; pop_col = exp.get("pop_col", POPCOL)
     graph = load_gc_graph(a.state)

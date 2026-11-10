@@ -81,7 +81,7 @@ pub fn run(a: Args) {
     let pop_ideal = total_pop / k as f64;
     let epsilon = spec.epsilon;
 
-    let mut rng = rand::rng();
+    let mut rng = crate::cli::make_rng(&common, "");
 
     println!("Building initial population-balanced partition (recursive tree part)...");
     let initial_ntd = recursive_tree_part(&graph, &populations, k, epsilon, &mut rng);

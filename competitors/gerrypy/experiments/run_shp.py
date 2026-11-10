@@ -19,6 +19,7 @@ from data.partition import Partitions
 from optimize.generate import ColumnGenerator
 from optimize.postprocess import PostProcessor
 from analyze.maj_min import n_above_threshold
+from experiments.seeding import seed_everything
 
 SAFE = 0.55
 N_LOCAL_REOPT = 4
@@ -40,14 +41,17 @@ def main():
     p.add_argument("--beta-reopt-steps", type=int, default=30)
     p.add_argument("--threads", type=int, default=10)
     p.add_argument("--no-local-reopt", action="store_true")
+    p.add_argument("--seed", type=int, default=None, help="random seed (default: unseeded)")
     a = p.parse_args()
+    if a.seed is not None:
+        seed_everything(a.seed, a.state)
     s = STATES[a.state]
     prepare(a.state, year=s["year"])
     col = s["d"] if s["party"] == "D" else s["r"]
     config = SHPConfig(
         state=a.state, year=s["year"], n_districts=s["k"], col=col, d_col=s["d"], r_col=s["r"],
         final_partition_ips=["maj_dem" if s["party"] == "D" else "maj_rep"],
-        save_dirname=f"{a.state}_{time.strftime('%Y%m%d_%H%M%S')}",
+        save_dirname=f"{a.state}_{time.strftime('%Y%m%d_%H%M%S')}_{os.getpid()}",
         granularity="vtd", subregion=None, n_root_samples=a.n_roots, n_samples=a.n_samples,
         max_sample_tries=10, parent_resample_tries=3, max_n_splits=5, min_n_splits=2,
         max_split_population_difference=1.5, population_tolerance=0.05,

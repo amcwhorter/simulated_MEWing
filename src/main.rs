@@ -55,17 +55,17 @@ fn normalized_args() -> Vec<String> {
 
 /// Reruns this same command once per chain, prints a throttled view of the
 /// progress, and summarizes the `RESULT` lines.
-fn run_chains(args: &[String], chains: usize, base_id: &str) {
+fn run_chains(args: &[String], chains: usize, base_id: &str, islands: &str) {
     let exe = std::env::current_exe().expect("current exe");
     let mut rest: Vec<String> = Vec::new();
     let mut i = 1;
     while i < args.len() {
         let a = &args[i];
-        if a == "--chains" || a == "--run-id" || a == "--report-every" {
+        if a == "--chains" || a == "--run-id" || a == "--report-every" || a == "--islands" {
             i += 2;
             continue;
         }
-        if !(a.starts_with("--chains=") || a.starts_with("--run-id=") || a.starts_with("--report-every=")) {
+        if !(a.starts_with("--chains=") || a.starts_with("--run-id=") || a.starts_with("--report-every=") || a.starts_with("--islands=")) {
             rest.push(a.clone());
         }
         i += 1;
@@ -73,9 +73,10 @@ fn run_chains(args: &[String], chains: usize, base_id: &str) {
     let mut handles = Vec::new();
     for c in 1..=chains {
         let run_id = if base_id == "01" { format!("{c:02}") } else { format!("{base_id}_{c:02}") };
+        let islands = islands.to_string();
         let mut child = Proc::new(&exe)
             .args(&rest)
-            .args(["--chains", "1", "--run-id", &run_id, "--report-every", "60"])
+            .args(["--chains", "1", "--run-id", &run_id, "--report-every", "60", "--islands", &islands])
             .stdout(Stdio::piped())
             .spawn()
             .expect("spawn chain");
@@ -122,7 +123,10 @@ fn main() {
     macro_rules! go {
         ($module:ident, $a:ident) => {{
             if $a.common.chains > 1 {
-                run_chains(&args, $a.common.chains, &$a.common.run_id);
+                // Ask about islands once, before the chains start.
+                simulated_mewing::cli::islands_preflight(&$a.common);
+                let islands = if $a.common.islands == "stop" { "stop" } else { "connect" };
+                run_chains(&args, $a.common.chains, &$a.common.run_id, islands);
             } else {
                 $module::run($a);
             }

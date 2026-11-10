@@ -6,7 +6,7 @@ use clap::Args as ClapArgs;
 use crate::tree::{build_state_from_assignment, recursive_tree_part};
 use crate::graph::Graph;
 use serde_json::Value;
-use std::collections::HashMap;
+use crate::det::HashMap;
 use std::fs::{self, File};
 use std::io::Write;
 
@@ -34,7 +34,7 @@ fn induced_subgraph(graph: &Graph, keep: &[bool]) -> (Graph, Vec<usize>) {
     let n = orig_of_new.len();
     let mut adj = vec![Vec::new(); n];
     let mut edges = Vec::new();
-    let mut edge_perim = HashMap::new();
+    let mut edge_perim = HashMap::default();
     for &(u, v) in &graph.edges {
         if keep[u] && keep[v] {
             let (nu, nv) = (new_of_orig[u], new_of_orig[v]);
@@ -115,7 +115,7 @@ pub fn run(a: Args) {
             .iter()
             .map(|v| v.as_str().unwrap().parse::<i64>().unwrap())
             .collect();
-        let county_set: std::collections::HashSet<i64> = cluster_counties.iter().copied().collect();
+        let county_set: crate::det::HashSet<i64> = cluster_counties.iter().copied().collect();
         let keep: Vec<bool> = counties.iter().map(|c| county_set.contains(c)).collect();
         let n_precincts = keep.iter().filter(|&&b| b).count();
 
@@ -145,7 +145,7 @@ pub fn run(a: Args) {
         let mut best_ntd: Option<Vec<usize>> = None;
         let mut best_splits = usize::MAX;
         for restart in 0..n_restarts {
-            let mut rng = rand::rng();
+            let mut rng = crate::cli::make_rng(&common, &format!("cluster{ci}_restart{restart}"));
             let initial_ntd = recursive_tree_part(&sub_graph, &sub_pop, k_j, epsilon, &mut rng);
             let (tree_adj, marked_edges) = build_state_from_assignment(&sub_graph, &initial_ntd, k_j, &mut rng);
             let mut state = MewState::new(&sub_graph, tree_adj, marked_edges);

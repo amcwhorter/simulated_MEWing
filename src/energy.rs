@@ -174,8 +174,8 @@ pub fn count_seats_above(node_to_dist: &[usize], k: usize, d_votes: &[f64], r_vo
 }
 
 pub fn county_splits(node_to_dist: &[usize], counties: &[i64]) -> usize {
-    use std::collections::{HashMap, HashSet};
-    let mut per_county: HashMap<i64, HashSet<usize>> = HashMap::new();
+    use crate::det::{HashMap, HashSet};
+    let mut per_county: HashMap<i64, HashSet<usize>> = HashMap::default();
     for (v, &c) in counties.iter().enumerate() {
         per_county.entry(c).or_default().insert(node_to_dist[v]);
     }
@@ -183,8 +183,8 @@ pub fn county_splits(node_to_dist: &[usize], counties: &[i64]) -> usize {
 }
 
 pub fn total_county_splits(node_to_dist: &[usize], counties: &[i64]) -> usize {
-    use std::collections::{HashMap, HashSet};
-    let mut per_county: HashMap<i64, HashSet<usize>> = HashMap::new();
+    use crate::det::{HashMap, HashSet};
+    let mut per_county: HashMap<i64, HashSet<usize>> = HashMap::default();
     for (v, &c) in counties.iter().enumerate() {
         per_county.entry(c).or_default().insert(node_to_dist[v]);
     }
@@ -199,8 +199,8 @@ pub fn total_county_splits(node_to_dist: &[usize], counties: &[i64]) -> usize {
 /// `total_county_splits` for any population-balanced plan using the same
 /// `pop_max` cap.
 pub fn county_splits_lower_bound(counties: &[i64], populations: &[f64], pop_max: f64) -> usize {
-    use std::collections::HashMap;
-    let mut per_county: HashMap<i64, f64> = HashMap::new();
+    use crate::det::HashMap;
+    let mut per_county: HashMap<i64, f64> = HashMap::default();
     for (v, &c) in counties.iter().enumerate() {
         *per_county.entry(c).or_insert(0.0) += populations[v];
     }

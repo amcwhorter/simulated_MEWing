@@ -47,7 +47,11 @@ def main():
     ap.add_argument("--restarts", type=int, default=3)
     ap.add_argument("--max-t", type=int, default=4)
     ap.add_argument("--time-limit", type=float, default=3600)
+    ap.add_argument("--seed", type=int, default=None)
     args = ap.parse_args()
+    if args.seed is not None:
+        from seeding import seed_everything
+        seed_everything(args.seed, args.state)
 
     cfg = STATE_CONFIG[args.state]
     G, counties = build_nx_graph(cfg)

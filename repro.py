@@ -85,7 +85,7 @@ def mew_jobs(args, group, state, sub, flags, steps, speed_factor=1.0, chains=Non
     jobs = []
     for c in range(1, n_chains + 1):
         run_id = f"{group}_{c:02d}"
-        cmd = [MEW, sub, "--state", state, steps_flag, str(n), "--run-id", run_id, "--out", out_dir(args)] + [str(x) for x in flags]
+        cmd = [MEW, sub, "--state", state, steps_flag, str(n), "--run-id", run_id, "--out", out_dir(args), "--seed", str(args.seed)] + [str(x) for x in flags]
         jobs.append(Job(f"{group}/{state}/{c:02d}", group, state, cmd, hours=hours, deps=deps or []))
     return jobs
 
@@ -169,11 +169,11 @@ def multimember_pipeline(args, s):
         return lambda: [MEW, "multimember-sequential", "--state", s, "--n-steps-phase2", str(steps), "--n-steps-phase3", str(steps),
                         "--magnitudes", MAGNITUDES[s], "--targets", TARGETS[s],
                         "--warm-start", best_plan(os.path.join(args.out, "logs", "multimember", s)),
-                        "--run-id", f"seq_{c:02d}", "--out", out_dir(args)]
+                        "--run-id", f"seq_{c:02d}", "--out", out_dir(args), "--seed", str(args.seed)]
 
     def clean_cmd(c):
         return lambda: [MEW, "multimember-cleanup", "--state", s, "--n-steps", str(steps), "--magnitudes", MAGNITUDES[s],
-                        "--warm-start", best_plan(seq_logs), "--run-id", f"clean_{c:02d}", "--out", out_dir(args)]
+                        "--warm-start", best_plan(seq_logs), "--run-id", f"clean_{c:02d}", "--out", out_dir(args), "--seed", str(args.seed)]
 
     n = 2 if args.smoke else 5
     seq_ids = []
@@ -201,7 +201,7 @@ def recom_calibrate(args, s):
     w = 1 if args.smoke else 15
     jsonl = os.path.abspath(os.path.join(args.out, f"recom_calibrate_{s}.jsonl"))
     return [Job(f"recom-calibrate/{s}", "recom-calibrate", s,
-                py("experiments/burst_calibrate_live.py", s, steps, "--bursts", bursts, "--trials", trials, "--workers", w, "--out", jsonl),
+                py("experiments/burst_calibrate_live.py", s, steps, "--bursts", bursts, "--trials", trials, "--workers", w, "--out", jsonl, "--seed", args.seed),
                 cwd=GP, cores=w, hours=1.0, runs=trials * len(bursts.split(",")))]
 
 
@@ -210,14 +210,14 @@ def recom_safe(args, s):
     runs = 1 if args.smoke else CHAINS
     jsonl = os.path.abspath(os.path.join(args.out, f"recom_safe_{s}.jsonl"))
     return [Job(f"recom-safe-seats/{s}", "recom-safe-seats", s,
-                py("experiments/burst_calibrate_live.py", s, steps, "--bursts", BURST[s], "--trials", runs, "--workers", runs, "--out", jsonl),
+                py("experiments/burst_calibrate_live.py", s, steps, "--bursts", BURST[s], "--trials", runs, "--workers", runs, "--out", jsonl, "--seed", args.seed),
                 cwd=GP, cores=runs, hours=2.5, runs=runs)]
 
 
 def recom_splits(args, s):
     steps = 60 if args.smoke else 10000
     return [Job(f"recom-county-splits/{s}/{c:02d}", "recom-county-splits", s,
-                py("experiments/burst_splits.py", s, steps, "--burst", 5, "--region-surcharge", RECOM_SURCHARGE[s], "--run-id", c),
+                py("experiments/burst_splits.py", s, steps, "--burst", 5, "--region-surcharge", RECOM_SURCHARGE[s], "--run-id", c, "--seed", args.seed),
                 cwd=GP, hours=0.3) for c in range(1, (2 if args.smoke else CHAINS) + 1)]
 
 
@@ -227,7 +227,7 @@ def recom_compactness(args, s):
     for obj in ("avg_pp", "avg_inv_pp", "schwartzberg"):
         jsonl = os.path.abspath(os.path.join(args.out, f"recom_{obj}_{s}.jsonl"))
         jobs += [Job(f"recom-compactness-{obj}/{s}/{c:02d}", f"recom-compactness-{obj}", s,
-                     py("experiments/burst_compactness.py", s, "--score-type", obj, "--steps", steps, "--burst", 5, "--runs", 1, "--out", jsonl),
+                     py("experiments/burst_compactness.py", s, "--score-type", obj, "--steps", steps, "--burst", 5, "--runs", 1, "--out", jsonl, "--run-id", c, "--seed", args.seed),
                      cwd=GP, hours=3.0) for c in range(1, (2 if args.smoke else CHAINS) + 1)]
     return jobs
 
@@ -236,20 +236,20 @@ def recom_cut_edges(args, s):
     steps = 60 if args.smoke else 200000
     jsonl = os.path.abspath(os.path.join(args.out, f"recom_cut_edges_{s}.jsonl"))
     return [Job(f"recom-cut-edges/{s}/{c:02d}", "recom-cut-edges", s,
-                py("experiments/burst_cutedges.py", s, "--steps", steps, "--burst", 5, "--runs", 1, "--out", jsonl),
+                py("experiments/burst_cutedges.py", s, "--steps", steps, "--burst", 5, "--runs", 1, "--out", jsonl, "--run-id", c, "--seed", args.seed),
                 cwd=GP, hours=3.0) for c in range(1, (2 if args.smoke else CHAINS) + 1)]
 
 
 def recom_combined(args, s):
     steps = 60 if args.smoke else 10**6
-    return [Job(f"recom-combined/{s}", "recom-combined", s, py("experiments/burst_triple.py", s, steps), cwd=GP, hours=8.0)]
+    return [Job(f"recom-combined/{s}", "recom-combined", s, py("experiments/burst_triple.py", s, steps, "--seed", args.seed), cwd=GP, hours=8.0)]
 
 
 def recom_dcp(args, s):
     size = ["--sets", 2, "--bursts", 2, "--burst-len", 3, "--workers", 2] if args.smoke else ["--workers", 20]
     out = os.path.abspath(os.path.join(args.out, f"recom_dcp_{s}.json"))
     return [Job(f"recom-dcp/{s}", "recom-dcp", s,
-                py("experiments/dcp_psd.py", s, "dcp", PARTY[s], "--threshold", 0.55, "--out", out, *size),
+                py("experiments/dcp_psd.py", s, "dcp", PARTY[s], "--threshold", 0.55, "--out", out, *size, "--seed", args.seed),
                 cwd=GP, cores=2 if args.smoke else 20, hours=1.0, runs=2 if args.smoke else 20)]
 
 
@@ -258,13 +258,13 @@ def recom_multimember(args, s):
     steps = 60 if args.smoke else 30000
     return [Job(f"recom-multimember/{s}/{c:02d}", "recom-multimember", s,
                 py("experiments/run_mmd_burst_test.py", "--state", s, "--magnitudes", MAGNITUDES[s], "--party", PARTY[s],
-                   "--d_col", d, "--r_col", r, "--pop_col", pop, "--steps", steps, "--burst", 5, "--seed", 41 + c),
+                   "--d_col", d, "--r_col", r, "--pop_col", pop, "--steps", steps, "--burst", 5, "--seed", args.seed * 100 + c),
                 cwd=GP, hours=2.0) for c in range(1, (2 if args.smoke else CHAINS) + 1)]
 
 
 def shp(args, s):
     a = ["--n-roots", 1, "--n-samples", 1, "--threads", 4] if args.smoke else []
-    return [Job(f"shp/{s}", "shp", s, py("experiments/run_shp.py", s, "--beta-reopt-steps", SHP_BETA_REOPT[s], *a),
+    return [Job(f"shp/{s}", "shp", s, py("experiments/run_shp.py", s, "--beta-reopt-steps", SHP_BETA_REOPT[s], *a, "--seed", args.seed),
                 cwd=GP, cores=4 if args.smoke else 10, hours=dict(SC=0.5, CO=2, GA=4, IL=20, TX=77, CA=60)[s], runs=1 if args.smoke else 10)]
 
 
@@ -272,7 +272,7 @@ def ccc(args, group, s, *flags):
     out = os.path.abspath(os.path.join(args.out, f"{group}_{s}.json"))
     return [Job(f"{group}/{s}", group, s,
                 py("run_partisan.py", s, "--carve-time-limit", 300, "--out", out,
-                   "--checkpoint", out + ".checkpoint", *flags),
+                   "--checkpoint", out + ".checkpoint", *flags, "--seed", args.seed),
                 cwd=CCC, cores=10, hours=dict(SC=0.1, CO=3, GA=1.5, IL=3, TX=7, CA=10)[s])]
 
 
@@ -290,7 +290,7 @@ def ccc_cut_edges(args, s):
 
 def csd(args, s):
     a = ["--restarts", 1, "--max-t", 2]
-    cluster = Job(f"csd-cluster/{s}", "csd-cluster", s, py("competitors/csd/run_max_cluster_main.py", s, *a), cores=10, hours=1.0)
+    cluster = Job(f"csd-cluster/{s}", "csd-cluster", s, py("competitors/csd/run_max_cluster_main.py", s, *a, "--seed", args.seed), cores=10, hours=1.0)
     detail = Job(f"csd-sketch-detail/{s}", "csd-sketch-detail", s, py("competitors/csd/run_sketch_detail.py", s), cores=10, hours=2.0, deps=[cluster.id])
     return [cluster, detail]
 
@@ -306,7 +306,7 @@ def bound_multimember(args, s):
 def mm_shp(args, s):
     if s == "CA":
         return []  # never produced a root sample; the paper reports it as not finishing
-    return [Job(f"mm-shp/{s}", "mm-shp", s, py("competitors/mm_shp/run_mm_shp.py", s, 1 if args.smoke else 10), cores=10,
+    return [Job(f"mm-shp/{s}", "mm-shp", s, py("competitors/mm_shp/run_mm_shp.py", s, 1 if args.smoke else 10, args.seed), cores=10,
                 hours=dict(SC=0.05, CO=0.05, GA=1, IL=2, TX=7).get(s, 1), runs=1 if args.smoke else 10)]
 
 
@@ -443,7 +443,7 @@ def run(args, jobs):
             os.makedirs(os.path.dirname(log_path(args, j)), exist_ok=True)
             cmd = j.cmd() if callable(j.cmd) else j.cmd
             log = open(log_path(args, j), "w")
-            env = dict(os.environ, PYTHONUNBUFFERED="1")
+            env = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONHASHSEED="0")
             running[j.id] = (subprocess.Popen(cmd, cwd=j.cwd, stdout=log, stderr=subprocess.STDOUT, env=env), log, time.time())
             pending.remove(j)
             used += j.cores
@@ -507,6 +507,7 @@ def main():
     p.add_argument("--states", default=",".join(STATES), help="comma-separated, default all six")
     p.add_argument("--jobs", type=int, default=os.cpu_count(), help="cores to use (default: all)")
     p.add_argument("--out", default="results", help="output folder")
+    p.add_argument("--seed", type=int, default=1794, help="random seed (default 1794, the paper's)")
     p.add_argument("--smoke", action="store_true", help="tiny version of each run, on SC unless --states is given")
     p.add_argument("--smoke-steps", type=int, default=2000)
     p.add_argument("--fresh", action="store_true", help="delete previous output in --out first")

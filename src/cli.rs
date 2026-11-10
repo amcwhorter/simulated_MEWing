@@ -1,7 +1,7 @@
 //! Shared command-line options, state resolution, column auto-detection and
 //! the machine-readable `RESULT` line every command ends with.
 use crate::energy::{Party, count_seats_above, cut_edges, district_polsby_popper, total_county_splits};
-use crate::graph::{ColumnConfig, Graph, NodeData, detect_format, load_graph, read_json_file};
+use crate::graph::{ColumnConfig, Graph, NodeData, add_bridge, bridge_same_county, components, detect_format, load_graph, plan_bridges, read_json_file};
 use crate::sa::Schedule;
 use clap::Args as ClapArgs;
 use serde_json::Value;
@@ -48,6 +48,15 @@ pub struct Common {
     /// Log every accepted move to sa_flips.csv (large: gigabytes per run).
     #[arg(long)]
     pub save_flips: bool,
+    /// Random seed. Each chain combines it with its --run-id, so chains differ
+    /// but every rerun with the same seed and run id is identical.
+    /// Without it, a seed is drawn and printed so the run can be repeated.
+    #[arg(long)]
+    pub seed: Option<u64>,
+    /// What to do if the graph is in several pieces (islands): ask, connect
+    /// (join each to its nearest piece without asking), or stop.
+    #[arg(long, default_value = "ask")]
+    pub islands: String,
     /// Seconds between progress lines.
     #[arg(long, default_value_t = 30.0)]
     pub report_every: f64,
@@ -69,6 +78,31 @@ pub fn progress_due() -> bool {
     }
 }
 
+/// The chain's random number generator, from --seed and --run-id. `extra`
+/// separates independent streams inside one chain.
+pub fn make_rng(common: &Common, extra: &str) -> rand::rngs::StdRng {
+    use rand::SeedableRng;
+    let seed = *CHAIN_SEED.get_or_init(|| {
+        let base = common.seed.unwrap_or_else(rand::random);
+        if common.seed.is_none() {
+            println!("No --seed given; using --seed {base}");
+        }
+        // FNV-1a over the base seed and the run id: stable across platforms.
+        let mut h: u64 = 0xcbf29ce484222325;
+        for b in base.to_le_bytes().iter().chain(common.run_id.as_bytes()) {
+            h = (h ^ *b as u64).wrapping_mul(0x100000001b3);
+        }
+        h
+    });
+    let mut h = seed;
+    for b in extra.as_bytes() {
+        h = (h ^ *b as u64).wrapping_mul(0x100000001b3);
+    }
+    rand::rngs::StdRng::seed_from_u64(h)
+}
+
+static CHAIN_SEED: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+
 /// sa_flips.csv if --save-flips was passed, otherwise nowhere.
 pub fn flips_writer(common: &Common, run_dir: &str) -> Box<dyn std::io::Write> {
     if common.save_flips {
@@ -88,6 +122,8 @@ pub struct StateSpec {
     pub beta_end: f64,
     pub schedule: Schedule,
     pub target_party: Party,
+    /// ask, connect, stop, or paper (the fixed rule used for the paper's states).
+    pub islands: String,
 }
 
 struct Preset {
@@ -251,6 +287,7 @@ pub fn resolve(common: &Common) -> StateSpec {
         _ => panic!("pass --state or --graph"),
     };
 
+    let is_paper = paper.is_some();
     let (columns, k, target_party) = if let Some(p) = paper {
         let columns = ColumnConfig {
             population_col: common.pop_col.clone().unwrap_or(p.pop.to_string()),
@@ -283,7 +320,10 @@ pub fn resolve(common: &Common) -> StateSpec {
         (columns, k, party)
     };
 
+    assert!(["ask", "connect", "stop"].contains(&common.islands.as_str()), "--islands must be ask, connect or stop");
+    let islands = if is_paper { "paper".to_string() } else { common.islands.clone() };
     StateSpec {
+        islands,
         name,
         data_path: path,
         columns,
@@ -297,7 +337,109 @@ pub fn resolve(common: &Common) -> StateSpec {
 }
 
 pub fn load_state(spec: &StateSpec) -> (Graph, Vec<NodeData>) {
-    load_graph(&spec.data_path, &spec.columns)
+    let (mut graph, node_data, info) = load_graph(&spec.data_path, &spec.columns);
+    connect_islands(spec, &mut graph, &node_data, &info);
+    (graph, node_data)
+}
+
+/// Joins a graph that is in several pieces, so every plan can be contiguous.
+/// For your own states this is your decision: the run stops to describe each
+/// bridge and ask, unless --islands says otherwise. For the paper's states it
+/// applies the rule the paper used.
+fn connect_islands(spec: &StateSpec, graph: &mut Graph, node_data: &[NodeData], info: &crate::graph::NodeInfo) {
+    let comps = components(graph);
+    if comps.len() <= 1 {
+        return;
+    }
+    let n_island: usize = comps[1..].iter().map(|c| c.len()).sum();
+    let pop_island: f64 = comps[1..].iter().flatten().map(|&v| node_data[v].population).sum();
+    if spec.islands == "paper" {
+        let bridges = bridge_same_county(graph, node_data);
+        println!(
+            "{}: joined {} islands ({n_island} precincts, population {pop_island:.0}) to a same-county precinct on the mainland, as in the paper.",
+            spec.name,
+            bridges.len()
+        );
+        return;
+    }
+    let pops: Vec<f64> = node_data.iter().map(|d| d.population).collect();
+    println!(
+        "\nThe graph is in {} pieces: the largest has {} precincts, and the other {} pieces have {n_island} precincts and population {pop_island:.0} together.",
+        comps.len(),
+        comps[0].len(),
+        comps.len() - 1
+    );
+    let Some(coords) = &info.coords else {
+        panic!(
+            "No precinct coordinates found, so the nearest piece cannot be measured. Either connect the pieces \
+             in your JSON, or add coordinates (C_X/C_Y, INTPTLON/INTPTLAT, x/y, or a centroids.csv with node,x,y beside the JSON)."
+        )
+    };
+    let bridges = plan_bridges(&comps, coords, info.geographic, &pops);
+    let unit = if info.geographic { "km" } else { "map units" };
+    let county = |v: usize| node_data[v].county;
+    let describe = |i: usize, b: &crate::graph::Bridge| {
+        format!(
+            "  {}. A piece of {} precinct(s), population {:.0} (precinct {}, county {}) -> nearest piece of {} precinct(s) (precinct {}, county {}), {:.1} {unit} apart",
+            i + 1, b.piece_size, b.piece_pop, info.ids[b.from], county(b.from), b.target_size, info.ids[b.to], county(b.to), b.distance
+        )
+    };
+    println!("Each piece is joined to its nearest neighbour, shortest gap first, so chains of islands are joined to each other.");
+    println!("A bridge is an edge with zero shared boundary, so it does not change compactness scores.\n");
+    match spec.islands.as_str() {
+        "connect" => {
+            for (i, b) in bridges.iter().enumerate() {
+                println!("{}", describe(i, b));
+                add_bridge(graph, b.from, b.to);
+            }
+        }
+        "stop" => {
+            for (i, b) in bridges.iter().enumerate() {
+                println!("{}", describe(i, b));
+            }
+            panic!("the graph is not connected (--islands stop). The bridges above are what --islands connect would add.");
+        }
+        _ => {
+            use std::io::{BufRead, IsTerminal, Write};
+            if !std::io::stdin().is_terminal() {
+                for (i, b) in bridges.iter().enumerate() {
+                    println!("{}", describe(i, b));
+                }
+                panic!("the graph is not connected and there is no terminal to ask. Rerun with --islands connect to add the bridges above, or connect the pieces in your JSON.");
+            }
+            let mut all = false;
+            for (i, b) in bridges.iter().enumerate() {
+                println!("{}", describe(i, b));
+                if !all {
+                    print!("     Add this bridge? [y]es / [a]ll remaining / [n]o, stop: ");
+                    std::io::stdout().flush().ok();
+                    let mut answer = String::new();
+                    std::io::stdin().lock().read_line(&mut answer).ok();
+                    match answer.trim().to_lowercase().as_str() {
+                        "y" | "yes" => {}
+                        "a" | "all" => all = true,
+                        _ => {
+                            println!("Stopped. Connect the pieces in your JSON the way you want, or rerun with --islands connect.");
+                            std::process::exit(1);
+                        }
+                    }
+                }
+                add_bridge(graph, b.from, b.to);
+            }
+            println!("Added {} bridges. Next time, --islands connect skips these questions.\n", bridges.len());
+        }
+    }
+}
+
+/// With --chains, asks about islands once here, so the chains themselves
+/// can run with --islands connect. Returns false if the user said no.
+pub fn islands_preflight(common: &Common) -> bool {
+    if common.islands != "ask" {
+        return true;
+    }
+    let spec = resolve(common);
+    let _ = load_state(&spec);
+    true
 }
 
 /// Stops with a clear message if the graph cannot support county objectives.

@@ -282,7 +282,7 @@ pub fn run(a: Args) {
     let pop_ideal = total_pop / k as f64;
     let epsilon = spec.epsilon;
 
-    let mut rng = rand::rng();
+    let mut rng = crate::cli::make_rng(&common, "");
 
     let initial_ntd = if let Some(path) = &warm_start_path {
         println!("Loading warm-start partition from {path}...");
@@ -295,7 +295,7 @@ pub fn run(a: Args) {
             ntd[node] = dist;
         }
         assert!(ntd.iter().all(|&d| d != usize::MAX), "warm-start file missing some nodes");
-        assert_eq!(ntd.iter().collect::<std::collections::HashSet<_>>().len(), k, "warm-start file doesn't have exactly k districts");
+        assert_eq!(ntd.iter().collect::<crate::det::HashSet<_>>().len(), k, "warm-start file doesn't have exactly k districts");
         ntd
     } else {
         println!("Building initial population-balanced partition (recursive tree part)...");
@@ -458,7 +458,7 @@ pub fn run(a: Args) {
             println!("  (phase 2 energy = forest: within-county edges in T \\ marked, no tree-weight bias)");
             let within = |u: usize, v: usize| -> bool { counties[u] == counties[v] };
             let forest_energy = |st: &MewState| -> f64 {
-                let marked: std::collections::HashSet<(usize, usize)> = st.marked_edges.iter().map(|&(a, b)| (a.min(b), a.max(b))).collect();
+                let marked: crate::det::HashSet<(usize, usize)> = st.marked_edges.iter().map(|&(a, b)| (a.min(b), a.max(b))).collect();
                 let mut e = 0.0;
                 for u in 0..st.tree_adj.len() {
                     for &v in &st.tree_adj[u] {

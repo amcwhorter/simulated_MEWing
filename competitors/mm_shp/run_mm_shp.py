@@ -6,7 +6,7 @@ possible, e.g. n=12 over 38 seats -> 10x3 + 2x4), then for EACH root partition p
 plan maximizing the target party's SAFE seats (Droop+largest-remainder, 5% adverse swing)
 by tree DP over the sampled tree. Prints and saves one safe-seat count per root sample.
 
-Usage: python run_mm_shp.py <STATE> [n_root=10]
+Usage: python run_mm_shp.py <STATE> [n_root=10] [seed]
 """
 import sys, os, json, time, random
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -43,6 +43,10 @@ def safe(T, O, m):
 def main():
     st = sys.argv[1].upper()
     n_roots = int(sys.argv[2]) if len(sys.argv) > 2 else 10
+    if len(sys.argv) > 3:
+        sys.path.insert(0, HERE)
+        from seeding import seed_everything
+        seed_everything(int(sys.argv[3]), st)
     n_seats, n_dist, party = CFG[st]
     base = {'capacity_weights': 'voronoi', 'max_sample_tries': 25, 'parent_resample_trials': 3,
             'n_samples': 3, 'n_root_samples': n_roots, 'max_n_splits': 4, 'min_n_splits': 2,

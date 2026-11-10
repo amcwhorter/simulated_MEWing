@@ -84,7 +84,7 @@ pub fn run(a: Args) {
         warm_ntd[node] = dist;
     }
 
-    let mut rng = rand::rng();
+    let mut rng = crate::cli::make_rng(&common, "");
     let (tree_adj, marked_edges) = build_state_from_assignment(&graph, &warm_ntd, k, &mut rng);
     let mut state = MewState::new(&graph, tree_adj, marked_edges);
 

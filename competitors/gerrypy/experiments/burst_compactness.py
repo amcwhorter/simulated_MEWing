@@ -21,6 +21,7 @@ import networkx as nx
 from gerrychain import Graph, Partition, proposals, updaters, constraints, tree
 from gerrychain.optimization import SingleMetricOptimizer
 
+from experiments.seeding import seed_everything
 from experiments.prepare_state_data import STATE_CFG as PREPARE_STATE_CFG
 from experiments.run_all_burst_parallel import (
     EXPERIMENTS, POPCOL as DEFAULT_POPCOL, _sanitize_numeric, _fixup_discontiguities,
@@ -196,6 +197,8 @@ def main():
     p.add_argument("--out", default=None)
     p.add_argument("--progress-every-secs", type=float, default=15.0)
     p.add_argument("--trace", action="store_true", help="write a (step,best_score) trace CSV per trial, for plateau detection")
+    p.add_argument("--seed", type=int, default=None, help="random seed (default: unseeded)")
+    p.add_argument("--run-id", default="01")
     args = p.parse_args()
 
     cfg = _EXP_BY_STATE[args.state]
@@ -207,6 +210,8 @@ def main():
     print(f"[{args.state}/{args.score_type}] results -> {out_path}", flush=True)
 
     for trial in range(1, args.runs + 1):
+        if args.seed is not None:
+            seed_everything(args.seed, f"{args.state}-{args.run_id}-{trial}")
         tag = f"[{args.state}/{args.score_type} trial={trial}]"
         print(f"{tag} loading graph (with geometry)...", flush=True)
         graph = load_gc_graph_with_geometry(args.state)

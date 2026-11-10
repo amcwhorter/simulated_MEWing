@@ -18,6 +18,7 @@ os.chdir(_PROJECT_ROOT)
 from gerrychain import Partition, proposals, updaters, constraints, tree, MarkovChain, accept
 from gerrychain.optimization import SingleMetricOptimizer
 
+from experiments.seeding import seed_everything
 from experiments.run_all_burst_parallel import load_gc_graph, EXPERIMENTS, POPCOL as DEFAULT_POPCOL
 
 _EXP_BY_STATE = {e["state"]: e for e in EXPERIMENTS}
@@ -166,6 +167,8 @@ def main():
     p.add_argument("--out", default=None)
     p.add_argument("--progress-every-secs", type=float, default=15.0)
     p.add_argument("--trace", action="store_true", help="write a (step,best_cut_edges) trace CSV per trial, for plateau detection")
+    p.add_argument("--seed", type=int, default=None, help="random seed (default: unseeded)")
+    p.add_argument("--run-id", default="01")
     args = p.parse_args()
 
     cfg = _EXP_BY_STATE[args.state]
@@ -177,6 +180,8 @@ def main():
     print(f"[{args.state}/{args.proposal}] results -> {out_path}", flush=True)
 
     for trial in range(1, args.runs + 1):
+        if args.seed is not None:
+            seed_everything(args.seed, f"{args.state}-{args.run_id}-{trial}")
         tag = f"[{args.state}/{args.proposal} trial={trial}]"
         print(f"{tag} loading graph...", flush=True)
         graph = load_gc_graph(args.state)

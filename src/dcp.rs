@@ -1,7 +1,7 @@
 
 use crate::energy::Party;
 use crate::graph::Graph;
-use std::collections::HashSet;
+use crate::det::HashSet;
 
 /// A pairing cost so large it can never be worth taking over any real
 /// (adjacent-subdistrict) pair, whose cost is always 0 or 1 -- used to mark
@@ -20,7 +20,7 @@ const NO_ADJACENCY_PENALTY: i64 = 1_000_000;
 /// DCP "quotient graph" (Definition 2 in the writeup): the combiner may only
 /// pair subdistricts that are actually geographically adjacent.
 pub fn quotient_adjacency(graph: &Graph, ntd: &[usize]) -> HashSet<(usize, usize)> {
-    let mut adj = HashSet::new();
+    let mut adj = HashSet::default();
     for &(u, v) in &graph.edges {
         let (du, dv) = (ntd[u], ntd[v]);
         if du != dv {

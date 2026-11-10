@@ -58,7 +58,8 @@ def total_safe_seats(partition, magnitudes, party, d_col, r_col):
 
 
 def run_one(state, magnitudes_list, party, d_col, r_col, pop_col, n_steps, burst_size, seed):
-    random.seed(seed)
+    from experiments.seeding import seed_everything
+    seed_everything(seed, state)
     graph = load_gc_graph(state)
     total_pop = sum(attrs[pop_col] for _, attrs in graph.nodes(data=True))
     total_seats = sum(magnitudes_list)

@@ -3,7 +3,7 @@ use crate::tree::{canon, compute_node_to_dist, EdgeSet};
 use rand::Rng;
 use rand::RngExt;
 use rand::seq::IndexedRandom;
-use std::collections::HashSet;
+use crate::det::HashSet;
 
 #[derive(Clone)]
 pub struct MewState {
@@ -91,7 +91,7 @@ fn transition_probability(
     let (w, x) = old_marked;
     let (u, v) = new_marked;
 
-    let pm = if HashSet::from([u, v]) == HashSet::from([w, x]) {
+    let pm = if HashSet::from_iter([u, v]) == HashSet::from_iter([w, x]) {
         let (d_u, d_u_p) = (degree_old[u] as f64, degree_new[u] as f64);
         let (d_v, d_v_p) = (degree_old[v] as f64, degree_new[v] as f64);
         (d_u + d_v) / (d_u_p + d_v_p) * d_u_p / d_u * d_v_p / d_v
@@ -213,9 +213,9 @@ pub fn mew_step_optimize(
     }
 
     let metric_new = metric_fn(&new_ntd);
-    let a_log = a1.ln() + beta * (metric_new - metric_cur);
+    let a_log = libm::log(a1) + beta * (metric_new - metric_cur);
 
-    if rng.random::<f64>().ln() < a_log {
+    if libm::log(rng.random::<f64>()) < a_log {
         let flip: Vec<(usize, usize)> = (0..n)
             .filter(|&v| state.node_to_dist[v] != new_ntd[v])
             .map(|v| (v, new_ntd[v]))
@@ -331,9 +331,9 @@ pub fn mew_step_optimize_multimember(
     }
 
     let metric_new = metric_fn(&new_ntd);
-    let a_log = a1.ln() + beta * (metric_new - metric_cur);
+    let a_log = libm::log(a1) + beta * (metric_new - metric_cur);
 
-    if rng.random::<f64>().ln() < a_log {
+    if libm::log(rng.random::<f64>()) < a_log {
         let flip: Vec<(usize, usize)> = (0..n)
             .filter(|&v| state.node_to_dist[v] != new_ntd[v])
             .map(|v| (v, new_ntd[v]))
@@ -473,9 +473,9 @@ pub fn mew_step_optimize_weighted(
 
     let weight_ratio = edge_weight(edge_plus.0, edge_plus.1) / edge_weight(edge_minus.0, edge_minus.1);
     let metric_new = metric_fn(&new_ntd);
-    let a_log = a1.ln() + weight_ratio.ln() + beta * (metric_new - metric_cur);
+    let a_log = libm::log(a1) + libm::log(weight_ratio) + beta * (metric_new - metric_cur);
 
-    if rng.random::<f64>().ln() < a_log {
+    if libm::log(rng.random::<f64>()) < a_log {
         let flip: Vec<(usize, usize)> = (0..n)
             .filter(|&v| state.node_to_dist[v] != new_ntd[v])
             .map(|v| (v, new_ntd[v]))
@@ -599,9 +599,9 @@ pub fn mew_step_optimize_weighted_constrained(
 
     let weight_ratio = edge_weight(edge_plus.0, edge_plus.1) / edge_weight(edge_minus.0, edge_minus.1);
     let metric_new = metric_fn(&new_ntd);
-    let a_log = a1.ln() + weight_ratio.ln() + beta * (metric_new - metric_cur);
+    let a_log = libm::log(a1) + libm::log(weight_ratio) + beta * (metric_new - metric_cur);
 
-    if rng.random::<f64>().ln() < a_log && constraint_ok(&new_ntd) {
+    if libm::log(rng.random::<f64>()) < a_log && constraint_ok(&new_ntd) {
         let flip: Vec<(usize, usize)> = (0..n)
             .filter(|&v| state.node_to_dist[v] != new_ntd[v])
             .map(|v| (v, new_ntd[v]))
@@ -734,9 +734,9 @@ pub fn mew_step_optimize_constrained(
     }
 
     let metric_new = metric_fn(&new_ntd);
-    let a_log = a1.ln() + beta * (metric_new - metric_cur);
+    let a_log = libm::log(a1) + beta * (metric_new - metric_cur);
 
-    if rng.random::<f64>().ln() < a_log && constraint_ok(&new_ntd) {
+    if libm::log(rng.random::<f64>()) < a_log && constraint_ok(&new_ntd) {
         let flip: Vec<(usize, usize)> = (0..n)
             .filter(|&v| state.node_to_dist[v] != new_ntd[v])
             .map(|v| (v, new_ntd[v]))
@@ -861,9 +861,9 @@ pub fn mew_step_optimize_multimember_constrained(
     }
 
     let metric_new = metric_fn(&new_ntd);
-    let a_log = a1.ln() + beta * (metric_new - metric_cur);
+    let a_log = libm::log(a1) + beta * (metric_new - metric_cur);
 
-    if rng.random::<f64>().ln() < a_log && constraint_ok(&new_ntd) {
+    if libm::log(rng.random::<f64>()) < a_log && constraint_ok(&new_ntd) {
         let flip: Vec<(usize, usize)> = (0..n)
             .filter(|&v| state.node_to_dist[v] != new_ntd[v])
             .map(|v| (v, new_ntd[v]))
@@ -983,9 +983,9 @@ pub fn mew_step_optimize_multimember_weighted_constrained(
 
     let weight_ratio = edge_weight(edge_plus.0, edge_plus.1) / edge_weight(edge_minus.0, edge_minus.1);
     let metric_new = metric_fn(&new_ntd);
-    let a_log = a1.ln() + weight_ratio.ln() + beta * (metric_new - metric_cur);
+    let a_log = libm::log(a1) + libm::log(weight_ratio) + beta * (metric_new - metric_cur);
 
-    if rng.random::<f64>().ln() < a_log && constraint_ok(&new_ntd) {
+    if libm::log(rng.random::<f64>()) < a_log && constraint_ok(&new_ntd) {
         let flip: Vec<(usize, usize)> = (0..n)
             .filter(|&v| state.node_to_dist[v] != new_ntd[v])
             .map(|v| (v, new_ntd[v]))
@@ -1094,9 +1094,9 @@ pub fn mew_step_forest_energy_constrained(
 
     let ind = |e: (usize, usize)| if within(e.0, e.1) { 1.0 } else { 0.0 };
     let energy_new = energy_cur + ind(edge_plus) - ind(edge_minus) - ind(new_marked) + ind(old_marked);
-    let a_log = a1.ln() + beta * (energy_new - energy_cur);
+    let a_log = libm::log(a1) + beta * (energy_new - energy_cur);
 
-    if rng.random::<f64>().ln() < a_log && constraint_ok(&new_ntd) {
+    if libm::log(rng.random::<f64>()) < a_log && constraint_ok(&new_ntd) {
         let flip: Vec<(usize, usize)> = (0..n).filter(|&v| state.node_to_dist[v] != new_ntd[v]).map(|v| (v, new_ntd[v])).collect();
         state.node_to_dist = new_ntd;
         (energy_new, true, flip, tries_used)
