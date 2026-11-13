@@ -143,15 +143,20 @@ def multimember(args, s):
 
 
 def best_plan(log_dir):
-    """The saved plan of the chain with the most safe seats in log_dir."""
-    best = (-1, None)
+    """The saved plan of the best chain in log_dir: most safe seats, then
+    fewest county splits, then highest mean Polsby-Popper."""
+    best = None
     for name in sorted(os.listdir(log_dir)):
+        if not name.endswith(".log"):
+            continue
         text = open(os.path.join(log_dir, name)).read()
-        safe = re.search(r"RESULT safe_seats=(\d+)", text)
+        result = re.search(r"RESULT safe_seats=(\d+) county_splits=(\d+) cut_edges=\d+ avg_pp=([\d.]+)", text)
         plan = re.search(r"best assignment: (\S+)", text)
-        if safe and plan and int(safe.group(1)) > best[0]:
-            best = (int(safe.group(1)), plan.group(1))
-    if best[1] is None:
+        if result and plan:
+            key = (int(result.group(1)), -int(result.group(2)), float(result.group(3)))
+            if best is None or key > best[0]:
+                best = (key, plan.group(1))
+    if best is None:
         raise RuntimeError(f"no finished chain in {log_dir}")
     return best[1]
 
