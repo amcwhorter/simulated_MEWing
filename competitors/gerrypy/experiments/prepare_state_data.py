@@ -120,8 +120,7 @@ STATE_CFG = {
     ),
     # ── Democrat targets ────────────────────────────────────────────────────
     "CO": dict(
-        state_dir="colorado",
-        json_rel="Colorado/co.json",
+        json_abs_path=os.path.join(REPO_DATA, "CO/co.json"),
         fmt="adjacency",
         geoid_fn=_geoid_from_vtd20,
         demo_cols=_STANDARD_DEMO_COLS,
