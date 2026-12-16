@@ -105,8 +105,7 @@ often helps a lot. The paper used 1 in Illinois, 2 in Georgia and 4 in Texas. Tr
 ### Graph format
 
 Any networkx JSON export works: `nodes` with `adjacency`, or `nodes` with
-`links` or `edges`. Node ids can be integers or strings. Disconnected pieces
-such as islands are bridged automatically.
+`links` or `edges`. Node ids can be integers or strings.
 
 | Field | Needed for | If it isn't detected |
 |---|---|---|
