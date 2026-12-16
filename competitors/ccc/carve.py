@@ -1,7 +1,8 @@
-# Modified for simulated_MEWing in 2026: adds a partisan vote-share mode, a minimum split count, and recovery when the remaining region is disconnected.
+# Modified for simulated_MEWing in 2026: adds a partisan vote-share mode, a minimum split count, recovery when the remaining region is disconnected, and a log of every solve.
 # Licensed under the GNU General Public License v3; see LICENSE in this folder.
 import networkx as nx
 from district import build_single_district_mip
+import solve_log
 from coarsen import subgraph, graph_coarsen_by_county
 
 # Repeatedly carve majority-minority districts from the graph, as able.
@@ -41,8 +42,8 @@ def carving_heuristic(G, minority, complement_contiguity='cut', complement_compa
                                               complement_compactness_penalty=my_penalty, verbose=verbose)
 
                 m._z.UB = 1 / polsby_popper_cutoff
-                m.Params.TimeLimit = time_limit
-                m.optimize(m._callback)
+                solve_log.limit(m, time_limit)
+                solve_log.optimize(m, m._callback)
                 if m.solCount == 0:
                     break
 

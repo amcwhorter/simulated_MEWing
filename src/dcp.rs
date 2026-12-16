@@ -63,9 +63,11 @@ pub struct CombineResult {
 /// DCP's own rules and must be rejected, not scored).
 ///
 /// The combiner is whichever party is *not* `target` (the definer's party):
-/// pairing two adjacent subdistricts costs 0 if the combiner's party would
-/// win or tie the combined district (`target`'s two-party share `<= 0.5`),
-/// 1 otherwise, and `NO_ADJACENCY_PENALTY` for any pair that isn't actually
+/// pairing two adjacent subdistricts costs 1 if the definer's two-party share
+/// of the combined district is above `combiner_threshold` and 0 otherwise, so
+/// the matching minimizes the number of combined districts above that
+/// threshold. With `combiner_threshold` = the safe threshold (0.55), the
+/// combiner minimizes the definer's safe seats; with 0.5, its wins. Cost is and `NO_ADJACENCY_PENALTY` for any pair that isn't actually
 /// adjacent. `min_weight_perfect_matching` (Edmonds' blossom algorithm,
 /// `integer-blossom` crate) always returns *some* complete pairing since it
 /// assumes a complete graph -- so a returned pairing that uses any
@@ -78,6 +80,7 @@ pub fn combiner_optimal_combine_ex(
     d_votes: &[f64],
     r_votes: &[f64],
     target: &Party,
+    combiner_threshold: f64,
 ) -> CombineResult {
     debug_assert!(two_k % 2 == 0);
 
@@ -108,7 +111,7 @@ pub fn combiner_optimal_combine_ex(
                 Party::Dem => dd / tot,
             }
         };
-        let c = if target_share <= 0.5 { 0 } else { 1 };
+        let c = if target_share > combiner_threshold { 1 } else { 0 };
         cost[i * two_k + j] = c;
         cost[j * two_k + i] = c;
     }
@@ -156,6 +159,7 @@ pub fn combiner_optimal_combine(
     d_votes: &[f64],
     r_votes: &[f64],
     target: &Party,
+    combiner_threshold: f64,
 ) -> Option<Vec<usize>> {
-    combiner_optimal_combine_ex(graph, ntd, two_k, d_votes, r_votes, target).combined
+    combiner_optimal_combine_ex(graph, ntd, two_k, d_votes, r_votes, target, combiner_threshold).combined
 }

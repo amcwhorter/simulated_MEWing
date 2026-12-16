@@ -1,8 +1,9 @@
-# Modified for simulated_MEWing in 2026: handles plans that Carve already finished.
+# Modified for simulated_MEWing in 2026: handles plans that Carve already finished, and logs every solve.
 # Licensed under the GNU General Public License v3; see LICENSE in this folder.
 import math
 import networkx as nx
 from district import build_single_district_mip
+import solve_log
 
 # Repeatedly bipartition the state into (nearly) equal size halves.
 # Continue until each part is a district.
@@ -103,8 +104,8 @@ def recursive_bipartition_heuristic(G, gingles_districts=list()):
         m = build_single_district_mip(DH, objective='cut_edges', split_counties_limit=1, deviation_penalty=0.001, verbose=False,
                                       contiguity='cut', complement_contiguity='cut', complement_balance=True)
 
-        m.Params.TimeLimit = 3600
-        m.optimize(m._callback)
+        solve_log.limit(m, 3600)
+        solve_log.optimize(m, m._callback)
 
         if m.solCount == 0:
 
@@ -113,8 +114,8 @@ def recursive_bipartition_heuristic(G, gingles_districts=list()):
             m = build_single_district_mip(DH, objective='cut_edges', deviation_penalty=0.001, verbose=False,
                                       contiguity='cut', complement_contiguity='cut', complement_balance=True)
 
-            m.Params.TimeLimit = 3600
-            m.optimize(m._callback)
+            solve_log.limit(m, 3600)
+            solve_log.optimize(m, m._callback)
 
             if m.solCount == 0:
                 print("Unable to bipartition. Keeping as multidistrict of size =",size)

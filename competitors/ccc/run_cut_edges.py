@@ -81,7 +81,15 @@ if __name__ == "__main__":
     parser.add_argument("state", choices=STATE_CONFIGS.keys())
     parser.add_argument("--epsilon", type=float, default=0.05)
     parser.add_argument("--out", default=None)
+    parser.add_argument("--no-time-limits", action="store_true",
+                        help="no Gurobi time limits: every solve runs to optimality or a proof of "
+                             "infeasibility, so the result does not depend on machine load")
+    parser.add_argument("--time-limit", type=float, default=None,
+                        help="Gurobi time limit in seconds for every solve, replacing the defaults")
     args = parser.parse_args()
+    import solve_log
+    solve_log.TIME_LIMITS = not args.no_time_limits
+    solve_log.SECONDS = args.time_limit
 
     cfg = STATE_CONFIGS[args.state]
     print(f"[{args.state}] loading graph from {cfg['json_path']}...", flush=True)
@@ -92,6 +100,7 @@ if __name__ == "__main__":
           f"L={G._L:.0f}, U={G._U:.0f}", flush=True)
 
     t0 = time.time()
+    solve_log.set_stage("complete")
     districts = recursive_bipartition_heuristic(G, gingles_districts=[])
     elapsed = time.time() - t0
 
@@ -104,7 +113,7 @@ if __name__ == "__main__":
     print(f"[{args.state}] DONE in {elapsed:.1f}s: {num_districts} districts "
           f"(expected {G._k}), {total_nodes}/{G.number_of_nodes()} nodes assigned", flush=True)
     if num_districts == G._k:
-        print(f"RESULT cut_edges={cuts} county_splits={splits} avg_pp={avg_pp:.4f}", flush=True)
+        print(f"RESULT cut_edges={cuts} county_splits={splits} avg_pp={avg_pp:.4f} seconds={elapsed:.1f}", flush=True)
         print(f"[{args.state}] cut_edges={cuts}, county_splits={splits}, avg_pp={avg_pp:.4f}", flush=True)
     else:
         print(f"[{args.state}] WARNING: did not produce exactly k districts (likely an "
@@ -119,3 +128,5 @@ if __name__ == "__main__":
                 "districts": districts,
             }, f)
         print(f"[{args.state}] wrote {args.out}", flush=True)
+        solve_log.write(args.out + ".solves.json", elapsed)
+    print(solve_log.timing_line(elapsed), flush=True)

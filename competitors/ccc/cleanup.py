@@ -1,9 +1,10 @@
-# Modified for simulated_MEWing in 2026: keeps districts above the partisan threshold and handles ambiguous multidistrict sizes.
+# Modified for simulated_MEWing in 2026: keeps districts above the partisan threshold and handles ambiguous multidistrict sizes, and logs every solve.
 # Licensed under the GNU General Public License v3; see LICENSE in this folder.
 import math
 import networkx as nx
 import gurobipy as gp
 from gurobipy import GRB
+import solve_log
 from census_codes import get_census_codes
 from mip_contiguity import find_fischetti_separator 
 from coarsen import hop_coarsen, distance_to_vertex_set
@@ -169,7 +170,7 @@ def best_neighboring_plan(G, initial_plan, h=1, minority=None, mvap_lower=0.5, p
     if not verbose:
         m.Params.OutputFlag = 0
     m.Params.Threads = 10
-    m.Params.TimeLimit = time_limit
+    solve_log.limit(m, time_limit)
         
     x = m.addVars(AG.edges, vtype=GRB.BINARY)
 
@@ -352,7 +353,7 @@ def best_neighboring_plan(G, initial_plan, h=1, minority=None, mvap_lower=0.5, p
     # solve MIP 
     m.Params.IntFeasTol = 1e-7
     m.Params.FeasibilityTol = 1e-7
-    m.optimize(m._callback)
+    solve_log.optimize(m, m._callback)
     
     if m.solCount == 0:
         print("Did not find a solution. Returning initial_plan.")

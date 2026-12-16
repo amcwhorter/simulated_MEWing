@@ -100,7 +100,15 @@ def main():
                              "needed. --safe-threshold/--mvap-upper/--mvap-excess-penalty are ignored "
                              "when this is set.")
     parser.add_argument("--seed", type=int, default=None)
+    parser.add_argument("--no-time-limits", action="store_true",
+                        help="no Gurobi time limits: every solve runs to optimality or a proof of "
+                             "infeasibility, so the result does not depend on machine load")
+    parser.add_argument("--time-limit", type=float, default=None,
+                        help="Gurobi time limit in seconds for every solve, replacing the defaults")
     args = parser.parse_args()
+    import solve_log
+    solve_log.TIME_LIMITS = not args.no_time_limits
+    solve_log.SECONDS = args.time_limit
     if args.seed is not None:
         from seeding import seed_everything
         seed_everything(args.seed, args.state)
@@ -140,7 +148,9 @@ def main():
         json.dump(plan, f)
     print(f"Saved plan ({len(plan)} districts) to {out_path}")
     print(f"RESULT safe_seats={0 if minority_mode is None else number_of_gingles_districts(G, plan, minority_mode, mvap_lower=args.safe_threshold)} county_splits={number_of_county_splits(G, plan)} "
-          f"avg_pp={average_polsby_popper(G, plan):.4f} districts={len(plan)}", flush=True)
+          f"avg_pp={average_polsby_popper(G, plan):.4f} districts={len(plan)} seconds={elapsed:.1f}", flush=True)
+    print(solve_log.timing_line(elapsed), flush=True)
+    solve_log.write(out_path + ".solves.json", elapsed)
 
 
 if __name__ == "__main__":

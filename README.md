@@ -52,7 +52,7 @@ columns, and the target party are detected and printed at the start of the run.
 | `compactness` | Best Polsby-Popper score | 20,000,000 |
 | `cut-edges` | Fewest cut edges | 20,000,000 |
 | `sequential` | Safe seats, then county splits, then compactness | 10,000,000 per phase |
-| `dcp` | Best plan for the first party in Define-Combine | 10,000,000 |
+| `dcp` | Best plan for the first party in Define-Combine, against a second party that minimizes its safe seats | 10,000,000 |
 | `multimember` | Most safe seats with multimember districts | 10,000,000 |
 
 Every default is the paper's setting, including the energies and the annealing
@@ -217,7 +217,9 @@ numbers. Each chain combines the seed with its own name, so the ten chains of an
 experiment still differ from each other. `--seed` picks another seed. One
 exception: SHP, CCC, CSD and multimember SHP give Gurobi time limits to some
 solves, and a solve that hits its limit depends on the speed of the machine.
-Their results can differ slightly on other hardware. Multimember SHP is skipped in California,
+Their results can differ slightly on other hardware. CCC gives every solve a
+limit of two hours (`CCC_TIME_LIMIT` in `repro.py`) and logs each solve to
+`<plan>.solves.json`. Multimember SHP is skipped in California,
 where it never finished.
 
 ## Comparison methods

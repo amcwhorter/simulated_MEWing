@@ -48,6 +48,7 @@ TARGETS = dict(SC="2,2", CO="3,2", GA="2,2,2,2", IL="2,2,2,3,3",
                TX="2,2,2,1,3,2,2,2,2,2,2,2", CA=",".join(["2"] * 9 + ["3"] * 8))
 BURST = dict(SC=5, CO=5, GA=10, IL=10, TX=5, CA=5)
 RECOM_SURCHARGE = dict(SC=2.0, CO=2.0, GA=2.0, IL=2.0, TX=2.0, CA=2.0)
+CCC_TIME_LIMIT = 7200  # seconds, per Gurobi solve
 SHP_BETA_REOPT = dict(SC=0, CO=30, GA=30, IL=30, TX=30, CA=30)
 # Rough steps/sec on the paper's machine, for time estimates only.
 SPEED = dict(SC=3500, CO=3000, GA=3000, IL=850, TX=800, CA=350)
@@ -246,8 +247,11 @@ def recom_cut_edges(args, s):
 
 
 def recom_combined(args, s):
-    steps = 60 if args.smoke else 10**6
-    return [Job(f"recom-combined/{s}", "recom-combined", s, py("experiments/burst_triple.py", s, steps, "--seed", args.seed), cwd=GP, hours=8.0)]
+    # Region-aware, since the objective includes county splits.
+    steps = 60 if args.smoke else 10**5
+    return [Job(f"recom-combined/{s}/{c:02d}", "recom-combined", s,
+                py("experiments/burst_triple.py", s, steps, "--burst", 10, "--region-surcharge", RECOM_SURCHARGE[s], "--run-id", f"{c:02d}", "--seed", args.seed),
+                cwd=GP, hours=1.6) for c in range(1, (2 if args.smoke else CHAINS) + 1)]
 
 
 def recom_dcp(args, s):
@@ -276,7 +280,7 @@ def shp(args, s):
 def ccc(args, group, s, *flags):
     out = os.path.abspath(os.path.join(args.out, f"{group}_{s}.json"))
     return [Job(f"{group}/{s}", group, s,
-                py("run_partisan.py", s, "--carve-time-limit", 300, "--out", out,
+                py("run_partisan.py", s, "--time-limit", CCC_TIME_LIMIT, "--out", out,
                    "--checkpoint", out + ".checkpoint", *flags, "--seed", args.seed),
                 cwd=CCC, cores=10, hours=dict(SC=0.1, CO=3, GA=1.5, IL=3, TX=7, CA=10)[s])]
 
@@ -290,7 +294,7 @@ def ccc_compactness(args, s):
 
 
 def ccc_cut_edges(args, s):
-    return [Job(f"ccc-cut-edges/{s}", "ccc-cut-edges", s, py("run_cut_edges.py", s), cwd=CCC, cores=10, hours=1.0)]
+    return [Job(f"ccc-cut-edges/{s}", "ccc-cut-edges", s, py("run_cut_edges.py", s, "--time-limit", CCC_TIME_LIMIT), cwd=CCC, cores=10, hours=1.0)]
 
 
 def csd(args, s):

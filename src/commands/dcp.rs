@@ -53,13 +53,19 @@ pub struct Args {
     /// Final inverse temperature.
     #[arg(long, default_value_t = 1000.0)]
     pub beta_end: f64,
+    /// The combiner minimizes the number of combined districts where the
+    /// definer's share is above this. Default: the safe threshold, so the
+    /// combiner minimizes the definer's safe seats. 0.5 minimizes wins.
+    #[arg(long)]
+    pub combiner_threshold: Option<f64>,
 }
 
 pub fn run(a: Args) {
     let run_id = a.common.run_id.clone();
     let out = a.common.out.clone();
     let common = a.common.clone();
-    let Args { n_iters, target_threshold, safe_threshold, slope_down, bump_size, subdistrict_weight, combined_weight, quotient_penalty, combiner_seats_weight, n_sacrifice, symmetric_sacrifice, beta_start, beta_end, .. } = a;
+    let Args { n_iters, target_threshold, safe_threshold, slope_down, bump_size, subdistrict_weight, combined_weight, quotient_penalty, combiner_seats_weight, n_sacrifice, symmetric_sacrifice, beta_start, beta_end, combiner_threshold, .. } = a;
+    let combiner_threshold = combiner_threshold.unwrap_or(safe_threshold);
 
     let spec = resolve(&common);
     let k = spec.k;
@@ -121,7 +127,7 @@ pub fn run(a: Args) {
     let last_combine_valid: RefCell<bool> = RefCell::new(true);
 
     let metric_fn = |ntd: &[usize]| -> f64 {
-        let result = combiner_optimal_combine_ex(&graph, ntd, two_k, &d_votes, &r_votes, &spec.target_party);
+        let result = combiner_optimal_combine_ex(&graph, ntd, two_k, &d_votes, &r_votes, &spec.target_party, combiner_threshold);
         // Free (already-computed): quotient_edges' theoretical minimum is
         // two_k/2 (the quotient graph *being* a perfect matching), so
         // there's nothing to penalize at or below it.
@@ -161,7 +167,7 @@ pub fn run(a: Args) {
     // reruns the combine step fresh rather than relying on the cache above,
     // since reporting happens outside the metric_fn/constraint_ok call pair.
     let combined_shares_sorted = |ntd: &[usize]| -> Option<Vec<f64>> {
-        combiner_optimal_combine(&graph, ntd, two_k, &d_votes, &r_votes, &spec.target_party).map(|combined| {
+        combiner_optimal_combine(&graph, ntd, two_k, &d_votes, &r_votes, &spec.target_party, combiner_threshold).map(|combined| {
             let mut d = vec![0.0; k];
             let mut r = vec![0.0; k];
             for (v, &dist) in combined.iter().enumerate() {
@@ -185,7 +191,7 @@ pub fn run(a: Args) {
         Party::Dem => "max_dem",
     };
     let target_label = format!(
-        "{party_label}_target{}_safe{}_slope{}_bump{}_sw{}_cw{}_qp{}_csw{}_sac{n_sacrifice}{}",
+        "{party_label}_target{}_safe{}_slope{}_bump{}_sw{}_cw{}_qp{}_csw{}_ct{}_sac{n_sacrifice}{}",
         (target_threshold * 10000.0).round() as i64,
         (safe_threshold * 10000.0).round() as i64,
         (slope_down * 10000.0).round() as i64,
@@ -194,6 +200,7 @@ pub fn run(a: Args) {
         (combined_weight * 10000.0).round() as i64,
         (quotient_penalty * 10000.0).round() as i64,
         (combiner_seats_weight * 10000.0).round() as i64,
+        (combiner_threshold * 10000.0).round() as i64,
         if symmetric_sacrifice { "_symsac" } else { "" }
     );
     let run_dir = format!("{out}/{}_dcp/{target_label}/run_{run_id}", spec.name);
@@ -220,7 +227,7 @@ pub fn run(a: Args) {
         spec.name, beta_start, beta_end
     );
     println!(
-        "target={target_threshold} safe={safe_threshold} slope={slope_down} bump={bump_size} subdistrict_weight={subdistrict_weight} combined_weight={combined_weight} quotient_penalty={quotient_penalty} combiner_seats_weight={combiner_seats_weight}"
+        "target={target_threshold} safe={safe_threshold} slope={slope_down} bump={bump_size} subdistrict_weight={subdistrict_weight} combined_weight={combined_weight} quotient_penalty={quotient_penalty} combiner_seats_weight={combiner_seats_weight} combiner_threshold={combiner_threshold}"
     );
     println!("Initial metric: {start_metric:.4}");
 
@@ -267,7 +274,7 @@ pub fn run(a: Args) {
             let avg_tries = tries_since_last as f64 / steps_since_last as f64;
             let local_accept_rate = accepts_since_last as f64 / steps_since_last as f64;
             let steps_per_sec = i as f64 / t_start.elapsed().as_secs_f64();
-            let quotient_edges = combiner_optimal_combine_ex(&graph, &state.node_to_dist, two_k, &d_votes, &r_votes, &spec.target_party).quotient_edges;
+            let quotient_edges = combiner_optimal_combine_ex(&graph, &state.node_to_dist, two_k, &d_votes, &r_votes, &spec.target_party, combiner_threshold).quotient_edges;
             println!(
                 "step {i}/{n_iters} beta={beta_cur:.2} metric={metric_cur:.4} avg_tries={avg_tries:.1} local_accept={local_accept_rate:.3} steps/sec={steps_per_sec:.1} quotient_edges={quotient_edges} (min={}) sub_safe={}/{two_k}",
                 two_k / 2,
@@ -291,7 +298,7 @@ pub fn run(a: Args) {
     // combined assignment (not just the sorted-shares vector above) --
     // cheap, and catches a shares/assignment mismatch bug immediately
     // rather than silently reporting a wrong number.
-    if let Some(combined) = combiner_optimal_combine(&graph, &state.node_to_dist, two_k, &d_votes, &r_votes, &spec.target_party) {
+    if let Some(combined) = combiner_optimal_combine(&graph, &state.node_to_dist, two_k, &d_votes, &r_votes, &spec.target_party, combiner_threshold) {
         let cross_check = count_seats_above(&combined, k, &d_votes, &r_votes, &spec.target_party, safe_threshold);
         assert_eq!(cross_check, final_safe, "final safe-seat count mismatch between reporting paths");
     }
@@ -331,7 +338,7 @@ pub fn run(a: Args) {
     writeln!(best_combined_assign_file, "node,district").unwrap();
     let mut best_matching_file = File::create(format!("{run_dir}/best_subdistrict_to_combined.csv")).expect("create best subdistrict-to-combined matching file");
     writeln!(best_matching_file, "subdistrict,combined_district").unwrap();
-    let combine_result = combiner_optimal_combine_ex(&graph, &best_sub_ntd, two_k, &d_votes, &r_votes, &spec.target_party);
+    let combine_result = combiner_optimal_combine_ex(&graph, &best_sub_ntd, two_k, &d_votes, &r_votes, &spec.target_party, combiner_threshold);
     match (combine_result.combined, combine_result.subdistrict_to_combined) {
         (Some(combined), Some(sub_to_combined)) => {
             print_result(&spec, &graph, &node_data, &combined, k, safe_threshold, None);
