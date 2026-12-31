@@ -1,11 +1,10 @@
 # simulated_MEWing
 
 Redistricting optimization with simulated annealing on the marked edge walk
-(MEW). This is the code for *How much do redistricting reforms constrain a
-determined mapmaker?* by McWhorter, Braun, Campos, Lee, Cannon and DeFord.
+(MEW). This is the code for *Technically compliant: stress-testing redistricting reforms with the marked edge walk* by McWhorter, Braun, Campos, Lee, Cannon and DeFord.
 
-Atticus McWhorter wrote the original code. Finn Braun adapted it into Rust.
-Claude (Anthropic) was used to modify the Rust version and prepare this
+Atticus McWhorter wrote the original code. Finn Braun adapted it into Rust, 
+and Claude (Anthropic) was used to modify the Rust version and prepare this
 repository.
 
 It does two things:
@@ -75,8 +74,8 @@ schedule, so `--state`, `--k` and `--chains` are all you need. A few examples:
 ./target/release/mew multimember --state PA --k 17 --magnitudes 3,3,3,4,4 --targets 2,2,2,3,3
 ```
 
-Start with a short run to check speed: time per step depends on the size of the
-graph. Each command has a full list of flags, for example
+Time per step depends on the size of the graph. 
+Each command has a full list of flags, for example
 `./target/release/mew sequential --help`.
 
 ### Flags you are most likely to use
@@ -97,11 +96,6 @@ graph. Each command has a full list of flags, for example
 | `--seed` | Random seed; same seed, same result | Drawn and printed |
 | `--islands` | `ask`, `connect` or `stop`; see below | `ask` |
 
-Flags work with either underscores or hyphens.
-
-**Conceding districts.** In a state the target party can't sweep, `--n_sacrifice`
-often helps a lot. The paper used 1 in Illinois, 2 in Georgia and 4 in Texas. Try a few values.
-
 ### Graph format
 
 Any networkx JSON export works: `nodes` with `adjacency`, or `nodes` with
@@ -119,7 +113,7 @@ Any networkx JSON export works: `nodes` with `adjacency`, or `nodes` with
 
 Every district must be contiguous, so a graph in several pieces (islands, or
 precincts the file failed to link) has to be joined first. How to join them is
-your decision, so MEW asks. It lists each piece with its precinct count,
+your decision, so the repo asks. It lists each piece with its precinct count,
 population and county, and proposes joining it to the nearest other piece,
 shortest gap first. Islands near each other are joined to each other, so an
 island chain stays a chain rather than each island being tied to the mainland.
@@ -134,7 +128,7 @@ A bridge is an edge with zero shared boundary, so compactness scores don't
 change. `--islands connect` accepts the proposed bridges without asking, which
 you need when nothing can answer the questions, such as a batch job. If you want
 different bridges, for example in New York City or Hawaii, add the edges to your
-JSON yourself; MEW then has nothing to ask. Measuring distance needs precinct
+JSON yourself. Measuring distance needs precinct
 coordinates: `C_X`/`C_Y`, `INTPTLON`/`INTPTLAT`, `x`/`y`, or a `centroids.csv`
 (`node,x,y`) beside the JSON. Distances are in km for longitude/latitude, and in
 the coordinates' own units otherwise.
@@ -211,13 +205,13 @@ experiment finishes. Results go to `results/`:
 | `exact-ip` | Gurobi | Section 3.1 |
 
 **Seeds.** `repro.py` seeds every run with 1794, the seed behind the paper's
-tables, so a rerun reproduces them exactly: the same plans, not just similar
-numbers. Each chain combines the seed with its own name, so the ten chains of an
-experiment still differ from each other. `--seed` picks another seed. One
-exception: SHP, CCC, CSD and multimember SHP give Gurobi time limits to some
-solves, and a solve that hits its limit depends on the speed of the machine.
-Their results can differ slightly on other hardware. CCC gives every solve a
-limit of two hours (`CCC_TIME_LIMIT` in `repro.py`) and logs each solve to
+tables, so a rerun reproduces them exactly. Each chain combines the seed with 
+its own name, so the ten chains of an experiment still differ from each other.
+`--seed` picks another seed. One exception: SHP, CCC, CSD and multimember SHP
+give Gurobi time limits to some solves, and a solve that hits its limit 
+depends on the speed of the machine. Their results can differ slightly on 
+other hardware. CCC gives every solve a limit of two hours 
+(`CCC_TIME_LIMIT` in `repro.py`) and logs each solve to
 `<plan>.solves.json`. Multimember SHP is skipped in California,
 where it never finished.
 
@@ -265,5 +259,4 @@ original authors; see [Comparison methods](#comparison-methods).
 
 ## Citation
 
-McWhorter, Braun, Campos, Lee, Cannon, DeFord. *How much do redistricting
-reforms constrain a determined mapmaker?*
+McWhorter, Braun, Campos, Lee, Cannon, DeFord. *Technically compliant: stress-testing redistricting reforms with the marked edge walk*
